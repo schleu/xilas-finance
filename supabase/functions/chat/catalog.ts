@@ -69,6 +69,7 @@ export const EDGE_FRIENDLY_LLM_UNAVAILABLE_MESSAGE =
   "O assistente está temporariamente indisponível. Você pode continuar usando o app normalmente de forma manual.";
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+export const ORCAROUTER_BASE_URL = "https://api.orcarouter.ai/v1";
 
 export const DEFAULT_OPENROUTER_FREE_MODELS: ReadonlyArray<{
   id: string;
@@ -83,6 +84,83 @@ export const DEFAULT_OPENROUTER_FREE_MODELS: ReadonlyArray<{
   { id: "baidu/ernie-5.5-flash-preview:free", label: "ERNIE 5.5 Flash (Free)" },
   { id: "nvidia/nemotron-3.5-lightning:free", label: "Nemotron 3.5 Lightning (Free)" },
 ];
+
+export const DEFAULT_ORCAROUTER_FREE_MODELS: ReadonlyArray<{
+  id: string;
+  model: string;
+  label: string;
+}> = [
+  {
+    id: "orcarouter:deepseek/deepseek-chat-v3-0324:free",
+    model: "deepseek/deepseek-chat-v3-0324:free",
+    label: "OrcaRouter · DeepSeek V3 (Free)",
+  },
+  {
+    id: "orcarouter:google/gemma-3-27b-it:free",
+    model: "google/gemma-3-27b-it:free",
+    label: "OrcaRouter · Gemma 3 27B (Free)",
+  },
+  {
+    id: "orcarouter:meta-llama/llama-3.3-70b-instruct:free",
+    model: "meta-llama/llama-3.3-70b-instruct:free",
+    label: "OrcaRouter · Llama 3.3 70B (Free)",
+  },
+  {
+    id: "orcarouter:qwen/qwen3-32b:free",
+    model: "qwen/qwen3-32b:free",
+    label: "OrcaRouter · Qwen 3 32B (Free)",
+  },
+];
+
+export interface RawOrcaRouterModel {
+  id?: unknown;
+  name?: unknown;
+  pricing?: {
+    prompt?: unknown;
+    completion?: unknown;
+  } | null;
+}
+
+function isZeroPrice(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value) && value === 0;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed === 0;
+  }
+  return false;
+}
+
+export function isFreeOrcaRouterModel(model: RawOrcaRouterModel): boolean {
+  if (typeof model.id !== "string" || model.id.trim().length === 0) return false;
+  const id = model.id.trim().toLowerCase();
+  const pricing = model.pricing;
+
+  if (pricing && (pricing.prompt !== undefined || pricing.completion !== undefined)) {
+    return isZeroPrice(pricing.prompt) && isZeroPrice(pricing.completion);
+  }
+
+  return id.endsWith(":free");
+}
+
+export function filterFreeOrcaRouterModels(
+  rawModels: ReadonlyArray<RawOrcaRouterModel>,
+): Array<{ id: string; model: string; label: string }> {
+  const result: Array<{ id: string; model: string; label: string }> = [];
+  for (const item of rawModels) {
+    if (!isFreeOrcaRouterModel(item)) continue;
+    const modelId = String(item.id).trim();
+    const displayName =
+      typeof item.name === "string" && item.name.trim().length > 0 ? item.name.trim() : modelId;
+    result.push({
+      id: `orcarouter:${modelId}`,
+      model: modelId,
+      label: displayName.startsWith("OrcaRouter") ? displayName : `OrcaRouter · ${displayName}`,
+    });
+  }
+  return result;
+}
 
 export function loadEdgeLlmCatalog(env: Record<string, string | undefined>): EdgeLlmCatalogEntry[] {
   const rawModels = env.FINANCE_LLM_MODELS?.trim();
@@ -129,23 +207,66 @@ export function loadEdgeLlmCatalog(env: Record<string, string | undefined>): Edg
     }
   }
 
+  const entries: EdgeLlmCatalogEntry[] = [];
+
   const openRouterKey = (
     env.OPENROUTER_API_KEY ??
     env.FINANCE_LLM_OPENROUTER_API_KEY ??
     env.FINANCE_LLM_PRIMARY_API_KEY
   )?.trim();
 
-  if (!openRouterKey) {
+  if (openRouterKey) {
+    const baseUrl = env.OPENROUTER_BASE_URL?.trim() || OPENROUTER_BASE_URL;
+    for (const m of DEFAULT_OPENROUTER_FREE_MODELS) {
+      entries.push({
+        id: m.id,
+        label: m.label,
+        config: { baseUrl, model: m.id, apiKey: openRouterKey },
+        isDefault: Boolean(m.isDefault),
+      });
+    }
+  }
+
+  const orcaRouterKey = (env.ORCAROUTER_API_KEY ?? env.FINANCE_LLM_ORCAROUTER_API_KEY)?.trim();
+  if (orcaRouterKey) {
+    const orcaBaseUrl = env.ORCAROUTER_BASE_URL?.trim() || ORCAROUTER_BASE_URL;
+    let orcaModels: Array<{ id: string; model: string; label: string }> = [
+      ...DEFAULT_ORCAROUTER_FREE_MODELS,
+    ];
+    const customOrcaRaw = env.ORCAROUTER_FREE_MODELS?.trim();
+    if (customOrcaRaw) {
+      try {
+        const parsed = JSON.parse(customOrcaRaw) as RawOrcaRouterModel[];
+        if (Array.isArray(parsed)) {
+          const filtered = filterFreeOrcaRouterModels(parsed);
+          if (filtered.length > 0) {
+            orcaModels = filtered;
+          }
+        }
+      } catch {
+        // Fall back to default curated free models
+      }
+    }
+
+    for (const m of orcaModels) {
+      entries.push({
+        id: m.id,
+        label: m.label,
+        config: { baseUrl: orcaBaseUrl, model: m.model, apiKey: orcaRouterKey },
+        isDefault: false,
+      });
+    }
+  }
+
+  if (entries.length === 0) {
     return [];
   }
 
-  const baseUrl = env.OPENROUTER_BASE_URL?.trim() || OPENROUTER_BASE_URL;
-  return DEFAULT_OPENROUTER_FREE_MODELS.map((m, idx) => ({
-    id: m.id,
-    label: m.label,
-    config: { baseUrl, model: m.id, apiKey: openRouterKey },
-    isDefault: m.isDefault ?? idx === 0,
-  }));
+  if (!entries.some((e) => e.isDefault)) {
+    entries[0]!.isDefault = true;
+  }
+
+  return entries;
 }
 
 export function listEdgePublicModels(

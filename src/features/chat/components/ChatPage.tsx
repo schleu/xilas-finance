@@ -1,8 +1,6 @@
-import { History, Plus, Send, Trash2 } from "lucide-react";
+import { Menu, MessageSquare, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useCreateBill } from "@/features/bills/hooks/useBills";
@@ -24,6 +22,7 @@ import {
 import { BillProposalCard } from "@/features/chat/components/BillProposalCard";
 import type { ChatMessageItem } from "@/features/chat/schemas/chatSchemas";
 import { formatDateBR } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 
 const QUICK_PROMPTS = [
   "Quais despesas vencem esta semana?",
@@ -45,7 +44,7 @@ export function ChatPage() {
   const [selectedModelId, setSelectedModelId] = useState<string>("");
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ChatConversationRecord[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -68,6 +67,17 @@ export function ChatPage() {
         }
       } catch {
         // Ignore if model discovery fails
+      }
+    })();
+
+    void (async () => {
+      try {
+        const list = await listConversations();
+        if (!cancelled) {
+          setConversations(list);
+        }
+      } catch {
+        if (!cancelled) setConversations([]);
       }
     })();
 
@@ -100,26 +110,10 @@ export function ChatPage() {
     };
   }, [session?.access_token]);
 
-  const loadHistoryList = async () => {
-    try {
-      const list = await listConversations();
-      setConversations(list);
-    } catch {
-      setConversations([]);
-    }
-  };
-
-  const handleToggleHistory = () => {
-    const next = !showHistory;
-    setShowHistory(next);
-    if (next) {
-      void loadHistoryList();
-    }
-  };
-
   const handleOpenConversation = async (conv: ChatConversationRecord) => {
     setChatError(null);
     setActiveConversationId(conv.id);
+    setMobileSidebarOpen(false);
     try {
       const saved = await listConversationMessages(conv.id);
       setMessages(
@@ -134,14 +128,13 @@ export function ChatPage() {
     } catch {
       setMessages([]);
     }
-    setShowHistory(false);
   };
 
   const handleNewConversation = () => {
     setActiveConversationId(null);
     setMessages([]);
     setChatError(null);
-    setShowHistory(false);
+    setMobileSidebarOpen(false);
   };
 
   const handleDeleteConversation = async (id: string) => {
@@ -214,6 +207,7 @@ export function ChatPage() {
           });
           convId = created.id;
           setActiveConversationId(convId);
+          setConversations((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
         }
         await appendChatMessages(convId, [
           { role: "user", content, model_id: selectedModelId || null },
@@ -272,122 +266,146 @@ export function ChatPage() {
     );
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Chat</h1>
-          <p className="text-sm text-muted-foreground">
-            Adicione despesas, consulte vencimentos ou peça relatórios em linguagem natural.
-          </p>
-        </div>
+  const handleTextareaKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void submitMessage(inputText);
+    }
+  };
 
-        <div className="flex flex-wrap items-center gap-2">
-          {models.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <Label htmlFor="chat-model-select" className="sr-only">
-                Modelo de LLM
-              </Label>
-              <select
-                id="chat-model-select"
-                aria-label="Modelo de LLM"
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                value={selectedModelId}
-                onChange={(e) => setSelectedModelId(e.target.value)}
-              >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <Button type="button" variant="outline" size="sm" onClick={handleNewConversation}>
-            <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-            Nova conversa
+  const sidebarContent = (
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          className="flex-1 justify-start"
+          onClick={handleNewConversation}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Nova conversa
+        </Button>
+        {mobileSidebarOpen && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="md:hidden"
+            aria-label="Fechar histórico"
+            onClick={() => setMobileSidebarOpen(false)}
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleToggleHistory}>
-            <History className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-            Histórico
-          </Button>
-        </div>
+        )}
       </div>
 
-      {showHistory && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Histórico de conversas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {conversations.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhuma conversa anterior salva.</p>
-            ) : (
-              <ul className="divide-y text-sm">
-                {conversations.map((conv) => (
-                  <li key={conv.id} className="flex items-center justify-between gap-2 py-2">
-                    <button
-                      type="button"
-                      className="flex-1 truncate text-left hover:underline"
-                      onClick={() => void handleOpenConversation(conv)}
-                    >
-                      <span className="font-medium">{conv.title}</span>{" "}
-                      <span className="text-xs text-muted-foreground">
-                        ({formatDateBR(conv.conversation_date)})
+      <div className="flex-1 overflow-y-auto">
+        <p className="mb-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Histórico
+        </p>
+        {conversations.length === 0 ? (
+          <p className="px-1 text-xs text-muted-foreground">Nenhuma conversa anterior salva.</p>
+        ) : (
+          <ul aria-label="Histórico de conversas" className="space-y-1 text-sm">
+            {conversations.map((conv) => {
+              const isActive = activeConversationId === conv.id;
+              return (
+                <li
+                  key={conv.id}
+                  className={cn(
+                    "group flex items-center gap-1 rounded-md px-2 py-1.5 transition-colors",
+                    isActive
+                      ? "bg-accent text-accent-foreground font-medium"
+                      : "hover:bg-muted/70",
+                  )}
+                >
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    onClick={() => void handleOpenConversation(conv)}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="block truncate">{conv.title}</span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {formatDateBR(conv.conversation_date)}
                       </span>
-                    </button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Excluir conversa ${conv.title}`}
-                      onClick={() => void handleDeleteConversation(conv.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      )}
+                    </span>
+                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Excluir conversa ${conv.title}`}
+                    onClick={() => void handleDeleteConversation(conv.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
 
-      <Card className="flex flex-col">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Assistente financeiro (hoje)</CardTitle>
-        </CardHeader>
+  return (
+    <div className="flex min-h-[calc(100vh-8rem)] flex-col gap-4 md:flex-row">
+      {/* Sidebar esquerda (desktop fixa, mobile retrátil) */}
+      <aside
+        aria-label="Menu do chat"
+        className={cn(
+          "rounded-xl border bg-card p-3 text-card-foreground md:flex md:w-64 md:shrink-0 md:flex-col",
+          mobileSidebarOpen ? "block" : "hidden md:flex",
+        )}
+      >
+        {sidebarContent}
+      </aside>
 
-        <CardContent className="space-y-4">
-          <div
-            role="log"
-            aria-label="Histórico da conversa"
-            aria-live="polite"
-            className="min-h-[260px] max-h-[460px] space-y-3 overflow-y-auto rounded-md border bg-muted/20 p-4"
-          >
-            {messages.length === 0 ? (
-              <div className="space-y-3 py-6 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Como posso ajudar com suas despesas hoje?
-                </p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {QUICK_PROMPTS.map((prompt) => (
-                    <Button
-                      key={prompt}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isSending}
-                      onClick={() => void submitMessage(prompt)}
-                    >
-                      {prompt}
-                    </Button>
-                  ))}
-                </div>
+      {/* Área principal da conversa */}
+      <section className="flex min-w-0 flex-1 flex-col rounded-xl border bg-card text-card-foreground">
+        <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="md:hidden"
+              aria-label="Abrir histórico"
+              onClick={() => setMobileSidebarOpen((prev) => !prev)}
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <div>
+              <h1 className="text-base font-semibold tracking-tight">Chat</h1>
+              <p className="text-xs text-muted-foreground">
+                Adicione despesas, consulte vencimentos ou peça relatórios em linguagem natural.
+              </p>
+            </div>
+          </div>
+        </header>
+
+        <div
+          role="log"
+          aria-label="Histórico da conversa"
+          aria-live="polite"
+          className="flex-1 space-y-4 overflow-y-auto px-4 py-5"
+        >
+          {messages.length === 0 ? (
+            <div className="mx-auto flex max-w-lg flex-col items-center justify-center py-10 text-center">
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
               </div>
-            ) : (
-              messages.map((msg) => (
+              <h2 className="text-lg font-semibold">Como posso ajudar com suas finanças hoje?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Use um dos atalhos abaixo ou digite sua pergunta.
+              </p>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-3xl space-y-3">
+              {messages.map((msg) => (
                 <div
                   key={msg.id}
                   className={msg.role === "user" ? "flex justify-end" : "flex justify-start"}
@@ -395,8 +413,8 @@ export function ChatPage() {
                   <div
                     className={
                       msg.role === "user"
-                        ? "max-w-[85%] rounded-lg bg-primary px-3.5 py-2 text-sm text-primary-foreground"
-                        : "max-w-[85%] rounded-lg border bg-card px-3.5 py-2 text-sm text-card-foreground"
+                        ? "max-w-[85%] rounded-2xl bg-primary px-4 py-2.5 text-sm text-primary-foreground"
+                        : "max-w-[85%] rounded-2xl border bg-background px-4 py-2.5 text-sm text-foreground"
                     }
                   >
                     <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -412,49 +430,104 @@ export function ChatPage() {
                     )}
                   </div>
                 </div>
-              ))
-            )}
-
-            {isSending && (
-              <p role="status" className="text-xs text-muted-foreground">
-                Assistente pensando...
-              </p>
-            )}
-          </div>
-
-          {chatError && (
-            <div
-              role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {chatError}
+              ))}
             </div>
           )}
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitMessage(inputText);
-            }}
-            className="flex gap-2"
-          >
-            <Label htmlFor="chat-input" className="sr-only">
-              Mensagem para o assistente
-            </Label>
-            <Input
-              id="chat-input"
-              value={inputText}
-              disabled={isSending}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Ex.: Adicionar 200 em conta de água"
-            />
-            <Button type="submit" disabled={isSending || !inputText.trim()}>
-              <Send className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              Enviar
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+          {isSending && (
+            <p role="status" className="mx-auto max-w-3xl text-xs text-muted-foreground">
+              Assistente pensando...
+            </p>
+          )}
+        </div>
+
+        {/* Rodapé com atalhos sempre visíveis + composer estilo ChatGPT */}
+        <div className="border-t bg-background/60 p-3 sm:p-4">
+          <div className="mx-auto max-w-3xl space-y-2.5">
+            {chatError && (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {chatError}
+              </div>
+            )}
+
+            {/* Mensagens de atalho sempre disponíveis */}
+            <div
+              role="group"
+              aria-label="Mensagens de atalho"
+              className="flex flex-wrap gap-1.5"
+            >
+              {QUICK_PROMPTS.map((prompt) => (
+                <Button
+                  key={prompt}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={isSending}
+                  onClick={() => void submitMessage(prompt)}
+                >
+                  {prompt}
+                </Button>
+              ))}
+            </div>
+
+            {/* Caixa de texto estilo ChatGPT com seleção de modelo integrada */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitMessage(inputText);
+              }}
+              className="rounded-xl border border-input bg-background p-2 shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+            >
+              <Label htmlFor="chat-input" className="sr-only">
+                Mensagem para o assistente
+              </Label>
+              <textarea
+                id="chat-input"
+                rows={2}
+                value={inputText}
+                disabled={isSending}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleTextareaKeyDown}
+                placeholder="Ex.: Adicionar 200 em conta de água"
+                className="w-full resize-none bg-transparent px-2 py-1 text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
+              />
+
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                <div className="flex items-center gap-2">
+                  {models.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <Label htmlFor="chat-model-select" className="sr-only">
+                        Modelo de LLM
+                      </Label>
+                      <select
+                        id="chat-model-select"
+                        aria-label="Modelo de LLM"
+                        className="h-8 max-w-[220px] cursor-pointer rounded-md border border-input bg-muted/40 px-2 text-xs font-medium"
+                        value={selectedModelId}
+                        onChange={(e) => setSelectedModelId(e.target.value)}
+                      >
+                        {models.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                <Button type="submit" size="sm" disabled={isSending || !inputText.trim()}>
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  Enviar
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

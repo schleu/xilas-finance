@@ -157,4 +157,34 @@ describe("ChatPage (T-24 / US-4)", () => {
       /assistente está temporariamente indisponível/i,
     );
   });
+
+  it("mantém mensagens de atalho sempre disponíveis, exibe menu lateral esquerdo e seleção de modelo no composer (Spec 015 / US-1 & US-2)", async () => {
+    const user = userEvent.setup();
+    renderChat();
+
+    mockedChatApi.sendChatMessage.mockResolvedValue({
+      reply: "Você tem 2 despesas esta semana.",
+    });
+
+    // Menu lateral esquerdo com Nova conversa
+    const sidebar = screen.getByRole("complementary", { name: /menu do chat/i });
+    expect(sidebar).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /nova conversa/i })).toBeInTheDocument();
+
+    // Seleção de modelo dentro do formulário/composer
+    const modelSelect = await screen.findByLabelText(/modelo de llm/i);
+    expect(modelSelect.closest("form")).not.toBeNull();
+
+    // Envia uma mensagem via atalho e verifica que os atalhos continuam visíveis depois
+    const shortcutBtn = screen.getByRole("button", { name: /quais despesas vencem esta semana/i });
+    await user.click(shortcutBtn);
+
+    expect(await screen.findByText(/você tem 2 despesas esta semana/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /quanto gastei por categoria este mês/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /adicionar 200 em conta de água/i }),
+    ).toBeInTheDocument();
+  });
 });

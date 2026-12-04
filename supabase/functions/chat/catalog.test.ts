@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_OPENROUTER_FREE_MODELS,
+  DEFAULT_ORCAROUTER_FREE_MODELS,
+  ORCAROUTER_BASE_URL,
   createEdgeChatCompletion,
+  filterFreeOrcaRouterModels,
   listEdgePublicModels,
+  loadEdgeLlmCatalog,
   resolveModelAttemptOrder,
 } from "./catalog";
 
@@ -69,5 +73,41 @@ describe("Edge Function chat catalog (008-chat-edge-functions)", () => {
     expect(() =>
       resolveModelAttemptOrder({ OPENROUTER_API_KEY: "sk-or-test" }, "inexistente"),
     ).toThrow(/não está disponível/i);
+  });
+
+  it("expõe apenas modelos gratuitos do OrcaRouter apontando para https://api.orcarouter.ai/v1 (Spec 015 / US-3)", () => {
+    const catalog = loadEdgeLlmCatalog({ ORCAROUTER_API_KEY: "sk-orca-secret" });
+    expect(catalog).toHaveLength(DEFAULT_ORCAROUTER_FREE_MODELS.length);
+    expect(catalog[0]?.isDefault).toBe(true);
+    for (const entry of catalog) {
+      expect(entry.config.baseUrl).toBe(ORCAROUTER_BASE_URL);
+      expect(entry.config.model.endsWith(":free")).toBe(true);
+    }
+
+    const publicModels = listEdgePublicModels({ ORCAROUTER_API_KEY: "sk-orca-secret" });
+    expect(JSON.stringify(publicModels)).not.toContain("sk-orca-secret");
+  });
+
+  it("combina OpenRouter e OrcaRouter sem colisão de IDs e filtra fail-closed modelos pagos", () => {
+    const combined = listEdgePublicModels({
+      OPENROUTER_API_KEY: "sk-or-test",
+      ORCAROUTER_API_KEY: "sk-orca-test",
+    });
+    const ids = combined.map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.some((id) => id.startsWith("orcarouter:"))).toBe(true);
+    expect(ids).toContain("openrouter/free");
+
+    const filtered = filterFreeOrcaRouterModels([
+      { id: "openai/gpt-4o", name: "GPT-4o", pricing: { prompt: "0.005", completion: "0.015" } },
+      { id: "anthropic/claude-sonnet", name: "Claude Sonnet" },
+      { id: "deepseek/r1:free", name: "DeepSeek R1 Free", pricing: { prompt: "0", completion: "0" } },
+      { id: "google/gemma-3-27b:free", name: "Gemma 3 Free" },
+      { id: "paid/fake:free", name: "Paid Fake", pricing: { prompt: "0.001", completion: "0" } },
+    ]);
+    expect(filtered.map((m) => m.model)).toEqual([
+      "deepseek/r1:free",
+      "google/gemma-3-27b:free",
+    ]);
   });
 });
