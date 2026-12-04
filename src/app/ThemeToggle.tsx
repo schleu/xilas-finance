@@ -1,4 +1,4 @@
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun, SunDim } from "lucide-react";
 import { useTheme, type ThemePreference } from "./themeContext";
 
 const THEME_OPTIONS: ReadonlyArray<{
@@ -7,6 +7,7 @@ const THEME_OPTIONS: ReadonlyArray<{
   Icon: typeof Sun;
 }> = [
   { value: "light", label: "Claro", Icon: Sun },
+  { value: "desert", label: "Deserto", Icon: SunDim },
   { value: "dark", label: "Escuro", Icon: Moon },
   { value: "system", label: "Sistema", Icon: Monitor },
 ];

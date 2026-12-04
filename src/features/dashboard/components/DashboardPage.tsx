@@ -1,8 +1,9 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, CircleCheck, Clock, Plus } from "lucide-react";
+import { AlertTriangle, CircleCheck, Clock, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { MonthNavigator } from "@/components/ui/month-navigator";
 import { useBills } from "@/features/bills/hooks/useBills";
 import { currentMonthFortaleza } from "@/features/bills/schemas/billSchema";
 import {
@@ -11,7 +12,7 @@ import {
   useSpendingByCategory,
 } from "@/features/dashboard/hooks/useDashboard";
 import { useMonthlyIncomeSummary } from "@/features/incomes/hooks/useIncomes";
-import { formatMonthYearPT, shiftMonth } from "@/lib/dates";
+import { formatMonthYearPT } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { MonthlyEvolutionChart } from "./MonthlyEvolutionChart";
 import { SpendingByCategoryChart } from "./SpendingByCategoryChart";
@@ -26,7 +27,6 @@ export function DashboardPage() {
   const evolutionQuery = useMonthlyEvolution(selectedMonth, 6);
   const pendingBillsQuery = useBills({ month: selectedMonth, status: "pending" });
 
-  const isCurrentMonth = selectedMonth === currentMonth;
   const monthLabel = formatMonthYearPT(selectedMonth);
   const summary = summaryQuery.data;
   const pendingBills = pendingBillsQuery.data ?? [];
@@ -50,45 +50,11 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <nav aria-label="Navegação de mês" className="flex flex-wrap items-center gap-2">
-          {!isCurrentMonth && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSelectedMonth(currentMonth)}
-            >
-              Mês atual
-            </Button>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Mês anterior"
-            onClick={() => setSelectedMonth((prev) => shiftMonth(prev, -1))}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </Button>
-
-          <span
-            aria-live="polite"
-            className="min-w-[11rem] text-center text-sm font-medium"
-          >
-            {monthLabel}
-          </span>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label="Próximo mês"
-            onClick={() => setSelectedMonth((prev) => shiftMonth(prev, 1))}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </nav>
+        <MonthNavigator
+          month={selectedMonth}
+          currentMonth={currentMonth}
+          onChange={setSelectedMonth}
+        />
       </div>
 
       {summaryQuery.isError && (
@@ -108,41 +74,41 @@ export function DashboardPage() {
           aria-label="Resumo do mês"
           className="grid gap-4 sm:grid-cols-3"
         >
-          <Card>
+          <Card className="border-expense/30">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
+                <CardTitle className="text-sm font-bold text-foreground dark:text-foreground">
                   Total gasto
                 </CardTitle>
                 <CircleCheck
-                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                  className="h-4 w-4 text-expense"
                   aria-hidden="true"
                 />
               </div>
               <CardDescription>Somente lançamentos pagos no mês</CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold tracking-tight">
+              <p className="text-2xl font-bold tracking-tight text-expense">
                 {formatBRL(summary?.paid_total_cents ?? 0)}
               </p>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-expense/20">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
+                <CardTitle className="text-sm font-bold text-foreground dark:text-foreground">
                   Total pendente
                 </CardTitle>
                 <Clock
-                  className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                  className="h-4 w-4 text-expense"
                   aria-hidden="true"
                 />
               </div>
               <CardDescription>Lançamentos ainda não pagos</CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold tracking-tight">
+              <p className="text-2xl font-bold tracking-tight text-expense">
                 {formatBRL(summary?.pending_total_cents ?? 0)}
               </p>
             </CardContent>
@@ -155,7 +121,7 @@ export function DashboardPage() {
           >
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
+                <CardTitle className="text-sm font-bold text-foreground dark:text-foreground">
                   Atrasados
                 </CardTitle>
                 <AlertTriangle
@@ -182,15 +148,15 @@ export function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="border-income/30">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
+              <CardTitle className="text-sm font-bold text-foreground dark:text-foreground">
                 Total de rendas
               </CardTitle>
               <CardDescription>Entradas registradas no mês</CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+              <p className="text-2xl font-bold tracking-tight text-income">
                 {formatBRL(incomeSummaryQuery.data?.total_income_cents ?? 0)}
               </p>
             </CardContent>
@@ -198,7 +164,7 @@ export function DashboardPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
+              <CardTitle className="text-sm font-bold text-foreground dark:text-foreground">
                 Saldo do mês
               </CardTitle>
               <CardDescription>Rendas menos despesas pagas</CardDescription>
@@ -212,8 +178,8 @@ export function DashboardPage() {
                   <p
                     className={
                       balanceCents < 0
-                        ? "text-2xl font-bold tracking-tight text-destructive"
-                        : "text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400"
+                        ? "text-2xl font-bold tracking-tight text-expense"
+                        : "text-2xl font-bold tracking-tight text-income"
                     }
                   >
                     {formatBRL(balanceCents)}

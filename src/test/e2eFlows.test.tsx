@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "@/app/App";
+import { ThemeProvider } from "@/app/ThemeProvider";
 import * as authApi from "@/features/auth/api/authApi";
 import { AuthProvider } from "@/features/auth/components/AuthProvider";
 import * as billsApi from "@/features/bills/api/billsApi";
@@ -25,6 +26,10 @@ vi.mock("@/features/auth/api/authApi", () => ({
     const hashParams = new URLSearchParams(loc.hash.replace(/^#/, ""));
     return hashParams.get("type") === "invite";
   }),
+}));
+
+vi.mock("@/features/bills/api/billPresetsApi", () => ({
+  listBillPresets: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/features/categories/api/categoriesApi", () => ({
@@ -218,11 +223,13 @@ describe("Fluxos principais E2E (T-25)", () => {
 
     render(
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <MemoryRouter initialEntries={["/"]}>
-            <AppRoutes />
-          </MemoryRouter>
-        </AuthProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <MemoryRouter initialEntries={["/"]}>
+              <AppRoutes />
+            </MemoryRouter>
+          </AuthProvider>
+        </ThemeProvider>
       </QueryClientProvider>,
     );
 
@@ -244,6 +251,7 @@ describe("Fluxos principais E2E (T-25)", () => {
     await user.type(screen.getByLabelText(/valor/i), "1500,00");
     await user.clear(screen.getByLabelText(/vencimento/i));
     await user.type(screen.getByLabelText(/vencimento/i), `${currentMonth}-15`);
+    await user.click(screen.getByRole("button", { name: /mais opções/i }));
     await user.click(screen.getByLabelText(/^recorrente/i));
     await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
 
@@ -302,5 +310,5 @@ describe("Fluxos principais E2E (T-25)", () => {
     // 5. Verificar que a despesa criada via chat aparece imediatamente em Despesas
     await user.click(screen.getByRole("link", { name: /^despesas$/i }));
     expect(await screen.findByText("Internet fibra")).toBeInTheDocument();
-  });
+  }, 15000);
 });

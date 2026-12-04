@@ -13,7 +13,7 @@ import { formatBRL } from "@/lib/money";
 const chartConfig = {
   paid_total_cents: {
     label: "Total pago",
-    color: "var(--chart-2)",
+    color: "var(--chart-1)",
   },
 } satisfies ChartConfig;
 

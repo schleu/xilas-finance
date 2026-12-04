@@ -5,9 +5,17 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/app/ThemeProvider";
 import * as banksApi from "@/features/banks/api/banksApi";
+import * as billPresetsApi from "@/features/bills/api/billPresetsApi";
 import * as categoriesApi from "@/features/categories/api/categoriesApi";
 import * as storesApi from "@/features/stores/api/storesApi";
 import { SettingsPage } from "./SettingsPage";
+
+vi.mock("@/features/bills/api/billPresetsApi", () => ({
+  listBillPresets: vi.fn(),
+  createBillPreset: vi.fn(),
+  updateBillPreset: vi.fn(),
+  deleteBillPreset: vi.fn(),
+}));
 
 vi.mock("@/features/categories/api/categoriesApi", () => ({
   listCategories: vi.fn(),
@@ -35,6 +43,21 @@ describe("SettingsPage (003 & 013 / US-1, US-2)", () => {
     window.localStorage.clear();
     document.documentElement.classList.remove("dark");
 
+    vi.mocked(billPresetsApi.listBillPresets).mockResolvedValue([
+      {
+        id: "p1",
+        user_id: "u1",
+        label: "Água · Cagece",
+        icon: "droplets",
+        description: "Água",
+        company: "Cagece",
+        category_id: "c1",
+        payment_type: "pix",
+        is_default: true,
+        created_at: "2026-11-26T00:00:00Z",
+        updated_at: "2026-11-26T00:00:00Z",
+      },
+    ]);
     vi.mocked(categoriesApi.listCategories).mockResolvedValue([
       { id: "c1", user_id: "u1", name: "Fixa", is_default: true, created_at: "2026-11-26T00:00:00Z" },
     ]);
@@ -109,5 +132,8 @@ describe("SettingsPage (003 & 013 / US-1, US-2)", () => {
     const darkBtn = await screen.findByRole("button", { name: "Tema Escuro" });
     await user.click(darkBtn);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: /modelos pré-definidos/i }));
+    expect(await screen.findByText("Água · Cagece")).toBeInTheDocument();
   });
 });

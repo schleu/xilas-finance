@@ -50,6 +50,9 @@ function Probe() {
       <button type="button" onClick={() => setTheme("light")}>
         light
       </button>
+      <button type="button" onClick={() => setTheme("desert")}>
+        desert
+      </button>
       <button type="button" onClick={() => setTheme("dark")}>
         dark
       </button>
@@ -63,7 +66,8 @@ function Probe() {
 describe("ThemeProvider (002-dark-mode / T-01)", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    document.documentElement.classList.remove("dark");
+    document.documentElement.classList.remove("dark", "desert");
+    delete document.documentElement.dataset.theme;
     document.documentElement.style.colorScheme = "";
   });
 
@@ -105,6 +109,13 @@ describe("ThemeProvider (002-dark-mode / T-01)", () => {
 
     await user.click(screen.getByRole("button", { name: "light" }));
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(document.documentElement.classList.contains("desert")).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe("light");
+
+    await user.click(screen.getByRole("button", { name: "desert" }));
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("desert");
+    expect(document.documentElement.classList.contains("desert")).toBe(true);
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(document.documentElement.style.colorScheme).toBe("light");
   });

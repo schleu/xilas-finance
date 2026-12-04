@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { getUserInitials } from "@/features/auth/hooks/useUserProfile";
 import { AppLayout } from "./AppLayout";
+import { ThemeProvider } from "./ThemeProvider";
 
 const signOutMock = vi.fn().mockResolvedValue(undefined);
 
@@ -33,17 +34,19 @@ function renderLayout(initialPath = "/despesas") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialPath]}>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="/" element={<div>Página inicial</div>} />
-            <Route path="/despesas" element={<div>Página despesas</div>} />
-            <Route path="/rendas" element={<div>Página rendas</div>} />
-            <Route path="/chat" element={<div>Página chat</div>} />
-            <Route path="/configuracoes" element={<div>Página configurações</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
+      <ThemeProvider>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<div>Página inicial</div>} />
+              <Route path="/despesas" element={<div>Página despesas</div>} />
+              <Route path="/rendas" element={<div>Página rendas</div>} />
+              <Route path="/chat" element={<div>Página chat</div>} />
+              <Route path="/configuracoes" element={<div>Página configurações</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
     </QueryClientProvider>,
   );
 }
@@ -71,13 +74,27 @@ describe("AppLayout (011-layout-navigation-and-homepage / US-1)", () => {
     expect(screen.getByText("Página inicial")).toBeInTheDocument();
   });
 
-  it("exibe iniciais do nome no círculo, oculta e-mail e remove seleção de tema do cabeçalho", () => {
+  it("exibe iniciais do nome no círculo, oculta e-mail, exibe botão de tema em ícone no topo e rodapé social", async () => {
+    window.localStorage.clear();
+    document.documentElement.classList.remove("dark", "desert");
+    const user = userEvent.setup();
     renderLayout("/");
 
     expect(screen.getByRole("img", { name: /usuário: danilo silva/i })).toHaveTextContent("DS");
     expect(screen.queryByText("danilo.silva@example.com")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /tema claro/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /tema escuro/i })).not.toBeInTheDocument();
+
+    const toggleBtn = screen.getByRole("button", { name: /alternar para tema escuro/i });
+    await user.click(toggleBtn);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(screen.getByRole("button", { name: /alternar para tema claro/i })).toBeInTheDocument();
+
+    const linkedin = screen.getByRole("link", { name: "LinkedIn" });
+    const portfolio = screen.getByRole("link", { name: "Portfólio" });
+    const github = screen.getByRole("link", { name: "GitHub" });
+    expect(linkedin).toHaveAttribute("href", "https://www.linkedin.com/in/daniloschleu/");
+    expect(linkedin).toHaveAttribute("rel", "noopener noreferrer");
+    expect(portfolio).toHaveAttribute("href", "https://portfolio-danilo-schleu.netlify.app/");
+    expect(github).toHaveAttribute("href", "https://github.com/schleu");
   });
 
   it("exibe ícones nos itens do menu principal e oferece menu mobile acessível", async () => {

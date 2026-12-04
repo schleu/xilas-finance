@@ -1,22 +1,32 @@
-import { Landmark, Palette, Store, Tag, type LucideIcon } from "lucide-react";
+import { Bookmark, Landmark, Palette, Store, Tag, type LucideIcon } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { ThemeToggle } from "@/app/ThemeToggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BanksSection } from "@/features/banks/components/BanksSection";
+import { BillPresetsSection } from "@/features/bills/components/BillPresetsSection";
 import { CategoriesPage } from "@/features/categories/components/CategoriesPage";
+import { GradientThemePicker } from "@/features/settings/components/GradientThemePicker";
 import { StoresSection } from "@/features/stores/components/StoresSection";
 
-type SettingsTab = "categorias" | "lojas" | "bancos" | "aparencia";
+type SettingsTab = "aparencia" | "categorias" | "lojas" | "bancos" | "modelos";
 
 const TABS: ReadonlyArray<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
+  { id: "aparencia", label: "Aparência", icon: Palette },
   { id: "categorias", label: "Categorias", icon: Tag },
   { id: "lojas", label: "Lojas", icon: Store },
   { id: "bancos", label: "Bancos", icon: Landmark },
-  { id: "aparencia", label: "Aparência", icon: Palette },
+  { id: "modelos", label: "Modelos pré-definidos", icon: Bookmark },
 ];
 
 function parseTab(value: string | null): SettingsTab {
-  if (value === "lojas" || value === "bancos" || value === "aparencia") return value;
+  if (
+    value === "lojas" ||
+    value === "bancos" ||
+    value === "aparencia" ||
+    value === "modelos"
+  ) {
+    return value;
+  }
   return "categorias";
 }
 
@@ -71,6 +81,7 @@ export function SettingsPage() {
           {activeTab === "categorias" && <CategoriesPage />}
           {activeTab === "lojas" && <StoresSection />}
           {activeTab === "bancos" && <BanksSection />}
+          {activeTab === "modelos" && <BillPresetsSection />}
           {activeTab === "aparencia" && (
             <Card>
               <CardHeader>
@@ -79,14 +90,19 @@ export function SettingsPage() {
                   Escolha entre o tema claro, escuro ou seguir a preferência do seu sistema.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-sm font-medium">Tema do aplicativo</p>
-                  <p className="text-xs text-muted-foreground">
-                    Sua preferência fica salva automaticamente neste navegador.
-                  </p>
+              <CardContent className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium">Tema do aplicativo</p>
+                    <p className="text-xs text-muted-foreground">
+                      Sua preferência fica salva automaticamente neste navegador.
+                    </p>
+                  </div>
+                  <ThemeToggle />
                 </div>
-                <ThemeToggle />
+                <div className="border-t pt-6">
+                  <GradientThemePicker />
+                </div>
               </CardContent>
             </Card>
           )}

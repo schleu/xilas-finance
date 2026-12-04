@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { GRADIENT_TOKEN_CSS_MAP, getGradientTheme } from "./gradientThemes";
 import {
   THEME_STORAGE_KEY,
   ThemeContext,
@@ -19,8 +20,26 @@ function readStoredTheme(): ThemePreference {
 
 function applyThemeToDocument(resolved: ResolvedTheme) {
   const root = document.documentElement;
+  const gradient = getGradientTheme(resolved);
+
+  if (gradient) {
+    root.dataset.theme = gradient.id;
+    root.classList.toggle("dark", gradient.colorScheme === "dark");
+    root.classList.remove("desert");
+    root.style.colorScheme = gradient.colorScheme;
+    for (const [tokenKey, cssVar] of GRADIENT_TOKEN_CSS_MAP) {
+      root.style.setProperty(cssVar, gradient.tokens[tokenKey]);
+    }
+    return;
+  }
+
+  delete root.dataset.theme;
+  for (const [, cssVar] of GRADIENT_TOKEN_CSS_MAP) {
+    root.style.removeProperty(cssVar);
+  }
   root.classList.toggle("dark", resolved === "dark");
-  root.style.colorScheme = resolved;
+  root.classList.toggle("desert", resolved === "desert");
+  root.style.colorScheme = resolved === "dark" ? "dark" : "light";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
