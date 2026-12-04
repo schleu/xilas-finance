@@ -111,9 +111,11 @@ export function QrCodeScannerModal({ onDetected, onClose }: Props) {
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <Camera className="h-4 w-4" aria-hidden="true" />
-              Ler QR Code da NFC-e
+              Ler QR Code de Supermercado (NFC-e)
             </CardTitle>
-            <CardDescription>Aponte a câmera para o QR Code do cupom fiscal.</CardDescription>
+            <CardDescription>
+              Aponte a câmera para o QR Code do cupom fiscal para adicionar a conta de supermercado.
+            </CardDescription>
           </div>
           <Button type="button" variant="ghost" size="sm" aria-label="Fechar leitor" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden="true" />

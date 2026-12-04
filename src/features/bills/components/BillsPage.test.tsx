@@ -238,20 +238,28 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
     });
   });
 
-  it("exibe filtro de mês fora do modal e botão Ler QR Code entre Importar e Nova despesa (Spec 014 / US-1 & US-2)", async () => {
+  it("inicia ordenado por data, oculta QR Code no desktop e exibe MonthNavigator apenas após filtrar mês (Spec 023)", async () => {
     const user = userEvent.setup();
     renderPage();
 
     await screen.findByText("Energia elétrica");
 
-    // Botão Ler QR Code entre Importar e Nova despesa
-    const importBtn = screen.getByRole("button", { name: /^importar$/i });
-    const qrBtn = screen.getByRole("button", { name: /ler qr code/i });
-    const newBtn = screen.getByRole("button", { name: /nova despesa/i });
-    expect(importBtn.compareDocumentPosition(qrBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(qrBtn.compareDocumentPosition(newBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No desktop, botão Ler QR Code não aparece
+    expect(screen.queryByRole("button", { name: /ler qr code/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^importar$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /nova despesa/i })).toBeInTheDocument();
 
-    // Filtro de mês fora do modal com selecionador clicável
+    // Inicia ordenado por vencimento (desc) e sem MonthNavigator visível
+    const dueHeader = screen.getByRole("columnheader", { name: /vencimento/i });
+    expect(dueHeader).toHaveAttribute("aria-sort", "descending");
+    expect(screen.queryByRole("navigation", { name: /navegação de mês/i })).not.toBeInTheDocument();
+
+    // Aplicar filtro de mês exibe MonthNavigator e permite selecionar outro mês
+    await user.click(screen.getByRole("button", { name: /^filtros$/i }));
+    const filterDialog = await screen.findByRole("dialog");
+    await user.type(within(filterDialog).getByLabelText(/mês/i), "2026-11");
+    await user.click(within(filterDialog).getByRole("button", { name: /aplicar/i }));
+
     await user.click(screen.getByRole("button", { name: /selecionar mês/i }));
     const pickerDialog = screen.getByRole("dialog", { name: /selecionador de mês/i });
     await user.click(within(pickerDialog).getByRole("button", { name: "Jan" }));
@@ -263,5 +271,36 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
         }),
       );
     });
+
+    // Limpar filtros volta a ocultar o MonthNavigator
+    await user.click(screen.getByRole("button", { name: /limpar filtros/i }));
+    expect(screen.queryByRole("navigation", { name: /navegação de mês/i })).not.toBeInTheDocument();
+  });
+
+  it("exibe botão Ler QR Code (Supermercado) entre Importar e Nova despesa no celular (Spec 023 / US-3)", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(max-width: 767px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      renderPage();
+      await screen.findByText("Energia elétrica");
+
+      const importBtn = screen.getByRole("button", { name: /^importar$/i });
+      const qrBtn = screen.getByRole("button", { name: /ler qr code \(supermercado\)/i });
+      const newBtn = screen.getByRole("button", { name: /nova despesa/i });
+      expect(importBtn.compareDocumentPosition(qrBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(qrBtn.compareDocumentPosition(newBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

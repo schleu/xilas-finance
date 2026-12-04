@@ -27,6 +27,7 @@ import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthNavigator } from "@/components/ui/month-navigator";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -80,6 +81,7 @@ import { useStores } from "@/features/stores/hooks/useStores";
 import { formatDateBR } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { useTableSort } from "@/lib/tableSort";
+import { useIsMobileDevice } from "@/lib/useIsMobileDevice";
 
 type BillSortKey =
   | "description"
@@ -102,8 +104,9 @@ function SortIcon({ active, direction }: { active: boolean; direction?: "asc" | 
 
 export function BillsPage() {
   const { session } = useAuth();
+  const isMobileDevice = useIsMobileDevice();
   const defaultMonth = currentMonthFortaleza();
-  const [month, setMonth] = useState(defaultMonth);
+  const [month, setMonth] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [statusFilter, setStatusFilter] = useState<BillStatusFilter>("all");
   const [showFiltersModal, setShowFiltersModal] = useState(false);
@@ -156,13 +159,12 @@ export function BillsPage() {
   const { sort, sortedRows: sortedBills, toggleSort, getAriaSort } = useTableSort<
     BillWithCategory,
     BillSortKey
-  >(bills, sortAccessors);
+  >(bills, sortAccessors, { key: "due_date", direction: "desc" });
 
-  const hasCustomFilters =
-    month !== defaultMonth || categoryId !== "" || statusFilter !== "all";
+  const hasCustomFilters = month !== "" || categoryId !== "" || statusFilter !== "all";
 
   const clearFilters = () => {
-    setMonth(defaultMonth);
+    setMonth("");
     setCategoryId("");
     setStatusFilter("all");
   };
@@ -409,40 +411,50 @@ export function BillsPage() {
               onClick={clearFilters}
             />
           )}
-          <Button type="button" variant="outline" onClick={() => setShowCsvImport(true)}>
-            <Upload className="h-4 w-4" aria-hidden="true" />
-            Importar
-          </Button>
-          <Button
-            type="button"
+          <IconTooltipButton
+            label="Importar"
             variant="outline"
-            disabled={isParsingQr}
-            onClick={() => setShowQrModal(true)}
-          >
-            <QrCode className="h-4 w-4" aria-hidden="true" />
-            {isParsingQr ? "Lendo QR Code..." : "Ler QR Code"}
-          </Button>
-          <Button
-            type="button"
+            size="icon"
+            icon={<Upload className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => setShowCsvImport(true)}
+          />
+          {isMobileDevice && (
+            <IconTooltipButton
+              label={
+                isParsingQr
+                  ? "Lendo QR Code de supermercado..."
+                  : "Ler QR Code (Supermercado)"
+              }
+              variant="outline"
+              size="icon"
+              disabled={isParsingQr}
+              icon={<QrCode className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => setShowQrModal(true)}
+            />
+          )}
+          <IconTooltipButton
+            label="Nova despesa"
+            variant="default"
+            size="icon"
+            icon={<Plus className="h-4 w-4" aria-hidden="true" />}
             onClick={() => {
               setEditingBill(null);
               setQrDraft(undefined);
               setShowCreateModal(true);
             }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Nova despesa
-          </Button>
+          />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <MonthNavigator
-          month={month}
-          currentMonth={defaultMonth}
-          onChange={setMonth}
-        />
-      </div>
+      {month && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <MonthNavigator
+            month={month}
+            currentMonth={defaultMonth}
+            onChange={setMonth}
+          />
+        </div>
+      )}
 
       {showQrModal && (
         <QrCodeScannerModal
@@ -663,9 +675,7 @@ export function BillsPage() {
       <Card>
         <CardContent className="pt-6">
           {isLoading ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Carregando contas...
-            </p>
+            <TableSkeleton rows={5} columns={8} label="Carregando contas..." />
           ) : sortedBills.length === 0 ? (
             <div className="space-y-3 py-6 text-center">
               <p className="text-sm text-muted-foreground">
