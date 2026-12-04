@@ -5,6 +5,7 @@ import {
   Filter,
   Pencil,
   Plus,
+  Tags,
   Trash2,
   Upload,
   X,
@@ -79,6 +80,7 @@ export function IncomesPage() {
   const [typeFilter, setTypeFilter] = useState("");
   const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
+  const [showTypesModal, setShowTypesModal] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [editingIncome, setEditingIncome] = useState<IncomeWithRelations | null>(null);
   const [deletingIncome, setDeletingIncome] = useState<IncomeWithRelations | null>(null);
@@ -271,6 +273,10 @@ export function IncomesPage() {
               Limpar filtros
             </Button>
           )}
+          <Button type="button" variant="outline" onClick={() => setShowTypesModal(true)}>
+            <Tags className="h-4 w-4" aria-hidden="true" />
+            Tipos de renda
+          </Button>
           <Button type="button" variant="outline" onClick={() => setShowCsvImport(true)}>
             <Upload className="h-4 w-4" aria-hidden="true" />
             Importar
@@ -559,7 +565,7 @@ export function IncomesPage() {
                     <TableCell className="text-muted-foreground">
                       {income.bank_name || "—"}
                     </TableCell>
-                    <TableCell className="text-right font-semibold whitespace-nowrap text-emerald-600 dark:text-emerald-400">
+                    <TableCell className="text-right font-semibold whitespace-nowrap text-income">
                       {formatBRL(income.amount_cents)}
                     </TableCell>
                     <TableCell className="text-right">
@@ -584,56 +590,72 @@ export function IncomesPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Tipos de renda</CardTitle>
-          <CardDescription>
-            Salário, Freela e Outros vêm prontos; você pode adicionar outros tipos abaixo.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form onSubmit={(e) => void handleCreateType(e)} className="flex flex-wrap gap-2">
-            <Label htmlFor="new-income-type" className="sr-only">
-              Novo tipo de renda
-            </Label>
-            <Input
-              id="new-income-type"
-              className="flex-1"
-              value={newTypeName}
-              onChange={(e) => setNewTypeName(e.target.value)}
-              placeholder="Ex.: Dividendos, Aluguel recebido"
-            />
-            <Button type="submit" size="sm" disabled={createTypeMutation.isPending}>
-              Adicionar tipo
-            </Button>
-          </form>
+      {/* Modal: Tipos de renda */}
+      <Dialog open={showTypesModal} onOpenChange={setShowTypesModal}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Tipos de renda</DialogTitle>
+            <DialogDescription>
+              Salário, Freela e Outros vêm prontos; você pode adicionar ou remover tipos personalizados.
+            </DialogDescription>
+          </DialogHeader>
 
-          <div className="flex flex-wrap gap-2">
-            {incomeTypes.map((type) => (
-              <span
-                key={type.id}
-                className="inline-flex items-center gap-1.5 rounded-full border bg-muted/40 px-3 py-1 text-xs"
-              >
-                {type.name}
-                {!type.is_default && (
-                  <button
-                    type="button"
-                    aria-label={`Excluir tipo ${type.name}`}
-                    className="text-destructive hover:underline"
-                    onClick={() =>
-                      void deleteTypeMutation.mutateAsync(type.id).catch((err) => {
-                        setActionError(err instanceof Error ? err.message : "Erro ao excluir tipo.");
-                      })
-                    }
-                  >
-                    ×
-                  </button>
-                )}
-              </span>
-            ))}
+          <div className="space-y-4">
+            <form onSubmit={(e) => void handleCreateType(e)} className="flex flex-wrap gap-2">
+              <Label htmlFor="new-income-type" className="sr-only">
+                Novo tipo de renda
+              </Label>
+              <Input
+                id="new-income-type"
+                className="flex-1"
+                value={newTypeName}
+                onChange={(e) => setNewTypeName(e.target.value)}
+                placeholder="Ex.: Dividendos, Aluguel recebido"
+              />
+              <Button type="submit" size="sm" disabled={createTypeMutation.isPending}>
+                Adicionar tipo
+              </Button>
+            </form>
+
+            {actionError && (
+              <p role="alert" className="text-sm text-destructive">
+                {actionError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {incomeTypes.map((type) => (
+                <span
+                  key={type.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border bg-income-soft px-3 py-1 text-xs font-medium"
+                >
+                  {type.name}
+                  {!type.is_default && (
+                    <button
+                      type="button"
+                      aria-label={`Excluir tipo ${type.name}`}
+                      className="text-destructive hover:underline"
+                      onClick={() =>
+                        void deleteTypeMutation.mutateAsync(type.id).catch((err) => {
+                          setActionError(err instanceof Error ? err.message : "Erro ao excluir tipo.");
+                        })
+                      }
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
           </div>
-        </CardContent>
-      </Card>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setShowTypesModal(false)}>
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

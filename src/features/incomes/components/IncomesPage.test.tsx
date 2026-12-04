@@ -153,4 +153,36 @@ describe("IncomesPage (005 & 012 / US-3)", () => {
       );
     });
   });
+
+  it("exibe gerenciamento de tipos de renda em modal (Spec 016 / US-2)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(incomesApi.createIncomeType).mockResolvedValue({
+      id: "44444444-4444-4444-8444-444444444444",
+      user_id: "u1",
+      name: "Dividendos",
+      is_default: false,
+      created_at: "2026-11-28T00:00:00Z",
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <IncomesPage />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("Salário Novembro");
+    expect(screen.queryByPlaceholderText(/dividendos/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /tipos de renda/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Salário")).toBeInTheDocument();
+
+    await user.type(within(dialog).getByPlaceholderText(/dividendos/i), "Dividendos");
+    await user.click(within(dialog).getByRole("button", { name: /adicionar tipo/i }));
+
+    await waitFor(() => {
+      expect(incomesApi.createIncomeType).toHaveBeenCalledWith("Dividendos");
+    });
+  });
 });
