@@ -1,38 +1,115 @@
-import { Bookmark, Landmark, Palette, Store, Tag, type LucideIcon } from "lucide-react";
+import {
+  Bookmark,
+  CalendarClock,
+  KeyRound,
+  Landmark,
+  MessageSquareText,
+  Palette,
+  Store,
+  Tag,
+  Tags,
+  type LucideIcon,
+} from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { ThemeToggle } from "@/app/ThemeToggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { BanksSection } from "@/features/banks/components/BanksSection";
 import { BillPresetsSection } from "@/features/bills/components/BillPresetsSection";
 import { CategoriesPage } from "@/features/categories/components/CategoriesPage";
+import { ChatQuickPromptsSection } from "@/features/chat/components/ChatQuickPromptsSection";
+import { IncomeTypesManager } from "@/features/incomes/components/IncomeTypesSection";
+import { InvitesSection } from "@/features/invites/components/InvitesSection";
+import { isInviteAdminEmail } from "@/features/invites/schemas/inviteSchemas";
 import { GradientThemePicker } from "@/features/settings/components/GradientThemePicker";
+import { HomePeriodFiltersSection } from "@/features/settings/components/HomePeriodFiltersSection";
 import { StoresSection } from "@/features/stores/components/StoresSection";
 
-type SettingsTab = "aparencia" | "categorias" | "lojas" | "bancos" | "modelos";
+export type SettingsTab =
+  | "aparencia"
+  | "convites"
+  | "home-filtros"
+  | "categorias"
+  | "lojas"
+  | "bancos"
+  | "modelos"
+  | "tipos-renda"
+  | "chat-perguntas";
 
-const TABS: ReadonlyArray<{ id: SettingsTab; label: string; icon: LucideIcon }> = [
-  { id: "aparencia", label: "Aparência", icon: Palette },
-  { id: "categorias", label: "Categorias", icon: Tag },
-  { id: "lojas", label: "Lojas", icon: Store },
-  { id: "bancos", label: "Bancos", icon: Landmark },
-  { id: "modelos", label: "Modelos pré-definidos", icon: Bookmark },
+interface SettingsMenuItem {
+  id: SettingsTab;
+  label: string;
+  icon: LucideIcon;
+  adminOnly?: boolean;
+}
+
+interface SettingsMenuGroup {
+  id: "sistema" | "home" | "despesas" | "renda" | "chat";
+  label: string;
+  items: ReadonlyArray<SettingsMenuItem>;
+}
+
+const SETTINGS_GROUPS: ReadonlyArray<SettingsMenuGroup> = [
+  {
+    id: "sistema",
+    label: "Sistema",
+    items: [
+      { id: "aparencia", label: "Aparência", icon: Palette },
+      { id: "convites", label: "Convites", icon: KeyRound, adminOnly: true },
+    ],
+  },
+  {
+    id: "home",
+    label: "Home",
+    items: [{ id: "home-filtros", label: "Filtros de tempo", icon: CalendarClock }],
+  },
+  {
+    id: "despesas",
+    label: "Despesas",
+    items: [
+      { id: "categorias", label: "Categorias", icon: Tag },
+      { id: "lojas", label: "Lojas", icon: Store },
+      { id: "bancos", label: "Bancos", icon: Landmark },
+      { id: "modelos", label: "Modelos pré-definidos", icon: Bookmark },
+    ],
+  },
+  {
+    id: "renda",
+    label: "Renda",
+    items: [{ id: "tipos-renda", label: "Tipos de renda", icon: Tags }],
+  },
+  {
+    id: "chat",
+    label: "Chat",
+    items: [{ id: "chat-perguntas", label: "Perguntas rápidas", icon: MessageSquareText }],
+  },
 ];
 
-function parseTab(value: string | null): SettingsTab {
-  if (
-    value === "lojas" ||
-    value === "bancos" ||
-    value === "aparencia" ||
-    value === "modelos"
-  ) {
-    return value;
+const VALID_TABS = new Set<SettingsTab>([
+  "aparencia",
+  "convites",
+  "home-filtros",
+  "categorias",
+  "lojas",
+  "bancos",
+  "modelos",
+  "tipos-renda",
+  "chat-perguntas",
+]);
+
+function parseTab(value: string | null, isAdmin: boolean): SettingsTab {
+  if (value && VALID_TABS.has(value as SettingsTab)) {
+    if (value === "convites" && !isAdmin) return "aparencia";
+    return value as SettingsTab;
   }
-  return "categorias";
+  return "aparencia";
 }
 
 export function SettingsPage() {
+  const { session } = useAuth();
+  const isAdmin = isInviteAdminEmail(session?.user?.email);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = parseTab(searchParams.get("aba"));
+  const activeTab = parseTab(searchParams.get("aba"), isAdmin);
 
   const selectTab = (tab: SettingsTab) => {
     setSearchParams({ aba: tab }, { replace: true });
@@ -43,51 +120,58 @@ export function SettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold">Configurações</h1>
         <p className="text-sm text-muted-foreground">
-          Gerencie suas categorias, lojas, bancos e aparência do aplicativo.
+          Personalize o sistema, a Home, despesas, rendas e o chat em um só lugar.
         </p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-[220px_1fr] md:items-start">
+      <div className="grid gap-6 md:grid-cols-[240px_1fr] md:items-start">
         <aside>
           <nav
             aria-label="Submenu de configurações"
-            className="flex flex-row gap-1 overflow-x-auto rounded-lg border bg-card p-1.5 md:flex-col"
+            className="flex flex-col gap-3 rounded-lg border bg-card p-2.5"
           >
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => selectTab(tab.id)}
-                  className={[
-                    "inline-flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  ].join(" ")}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+            {SETTINGS_GROUPS.map((group) => (
+              <div key={group.id} className="space-y-1">
+                <p className="px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  {group.label}
+                </p>
+                <div className="flex flex-row gap-1 overflow-x-auto md:flex-col">
+                  {group.items
+                    .filter((tab) => !tab.adminOnly || isAdmin)
+                    .map((tab) => {
+                    const Icon = tab.icon;
+                    const isActive = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => selectTab(tab.id)}
+                        className={[
+                          "inline-flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          isActive
+                            ? "bg-primary text-primary-foreground"
+                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        ].join(" ")}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
         </aside>
 
         <div className="min-w-0">
-          {activeTab === "categorias" && <CategoriesPage />}
-          {activeTab === "lojas" && <StoresSection />}
-          {activeTab === "bancos" && <BanksSection />}
-          {activeTab === "modelos" && <BillPresetsSection />}
           {activeTab === "aparencia" && (
             <Card>
               <CardHeader>
                 <CardTitle>Aparência</CardTitle>
                 <CardDescription>
-                  Escolha entre o tema claro, escuro ou seguir a preferência do seu sistema.
+                  Escolha entre o tema claro, escuro, deserto, gradientes ou seguir a preferência do seu sistema.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -106,6 +190,14 @@ export function SettingsPage() {
               </CardContent>
             </Card>
           )}
+          {activeTab === "convites" && isAdmin && <InvitesSection />}
+          {activeTab === "home-filtros" && <HomePeriodFiltersSection />}
+          {activeTab === "categorias" && <CategoriesPage />}
+          {activeTab === "lojas" && <StoresSection />}
+          {activeTab === "bancos" && <BanksSection />}
+          {activeTab === "modelos" && <BillPresetsSection />}
+          {activeTab === "tipos-renda" && <IncomeTypesManager />}
+          {activeTab === "chat-perguntas" && <ChatQuickPromptsSection />}
         </div>
       </div>
     </section>

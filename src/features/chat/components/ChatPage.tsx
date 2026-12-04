@@ -19,16 +19,14 @@ import {
   listConversations,
   type ChatConversationRecord,
 } from "@/features/chat/api/chatHistoryApi";
+import {
+  FALLBACK_QUICK_PROMPTS,
+} from "@/features/chat/api/chatQuickPromptsApi";
 import { BillProposalCard } from "@/features/chat/components/BillProposalCard";
+import { useChatQuickPrompts } from "@/features/chat/hooks/useChatQuickPrompts";
 import type { ChatMessageItem } from "@/features/chat/schemas/chatSchemas";
 import { formatDateBR } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-
-const QUICK_PROMPTS = [
-  "Quais despesas vencem esta semana?",
-  "Quanto gastei por categoria este mês?",
-  "Adicionar 200 em conta de água",
-];
 
 let messageCounter = 0;
 function nextMessageId(): string {
@@ -39,6 +37,11 @@ function nextMessageId(): string {
 export function ChatPage() {
   const { session } = useAuth();
   const createBillMutation = useCreateBill();
+  const { data: savedQuickPrompts } = useChatQuickPrompts();
+  const quickPrompts =
+    savedQuickPrompts && savedQuickPrompts.length > 0
+      ? savedQuickPrompts.map((item) => item.prompt)
+      : FALLBACK_QUICK_PROMPTS;
 
   const [models, setModels] = useState<ChatModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>("");
@@ -459,7 +462,7 @@ export function ChatPage() {
               aria-label="Mensagens de atalho"
               className="flex flex-wrap gap-1.5"
             >
-              {QUICK_PROMPTS.map((prompt) => (
+              {quickPrompts.map((prompt) => (
                 <Button
                   key={prompt}
                   type="button"
