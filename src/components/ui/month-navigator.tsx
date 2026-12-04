@@ -1,6 +1,7 @@
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatMonthYearPT, shiftMonth } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,10 @@ export function MonthNavigator({
   const effectiveMonth = /^\d{4}-\d{2}$/.test(month) ? month : currentMonth;
   const isCurrentMonth = effectiveMonth === currentMonth;
   const monthLabel = formatMonthYearPT(effectiveMonth);
+  const prevMonth = shiftMonth(effectiveMonth, -1);
+  const nextMonth = shiftMonth(effectiveMonth, 1);
+  const prevMonthLabel = formatMonthYearPT(prevMonth);
+  const nextMonthLabel = formatMonthYearPT(nextMonth);
   const selectedYear = Number(effectiveMonth.slice(0, 4));
   const selectedMonthNum = Number(effectiveMonth.slice(5, 7));
 
@@ -93,15 +98,23 @@ export function MonthNavigator({
         </Button>
       )}
 
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        aria-label="Mês anterior"
-        onClick={() => onChange(shiftMonth(effectiveMonth, -1))}
-      >
-        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-      </Button>
+      <TooltipProvider delayDuration={150}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={`Mês anterior (${prevMonthLabel})`}
+              title={prevMonthLabel}
+              onClick={() => onChange(prevMonth)}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{prevMonthLabel}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
 
       <button
         type="button"
@@ -116,15 +129,23 @@ export function MonthNavigator({
         <span>{monthLabel}</span>
       </button>
 
-      <Button
-        type="button"
-        variant="outline"
-        size="icon"
-        aria-label="Próximo mês"
-        onClick={() => onChange(shiftMonth(effectiveMonth, 1))}
-      >
-        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-      </Button>
+      <TooltipProvider delayDuration={150}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={`Próximo mês (${nextMonthLabel})`}
+              title={nextMonthLabel}
+              onClick={() => onChange(nextMonth)}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{nextMonthLabel}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
 
       {open && (
         <div

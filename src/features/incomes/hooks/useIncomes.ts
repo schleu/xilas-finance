@@ -8,6 +8,7 @@ import {
   getMonthlyIncomeSummary,
   listIncomes,
   listIncomeTypes,
+  reorderIncomeTypes,
   updateIncome,
   type IncomeFilters,
 } from "@/features/incomes/api/incomesApi";
@@ -31,7 +32,20 @@ export function useIncomeTypes() {
 export function useCreateIncomeType() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => createIncomeType(name),
+    mutationFn: (input: string | { name: string; sortOrder?: number }) =>
+      typeof input === "string"
+        ? createIncomeType(input)
+        : createIncomeType(input.name, input.sortOrder),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: INCOME_TYPES_QUERY_KEY });
+    },
+  });
+}
+
+export function useReorderIncomeTypes() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (orderedIds: string[]) => reorderIncomeTypes(orderedIds),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: INCOME_TYPES_QUERY_KEY });
     },

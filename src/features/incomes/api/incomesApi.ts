@@ -13,6 +13,7 @@ export type IncomeType = {
   user_id: string;
   name: string;
   is_default: boolean;
+  sort_order?: number;
   created_at: string;
 };
 
@@ -61,22 +62,39 @@ function toPortugueseIncomeError(error: PostgrestError): Error {
 export async function listIncomeTypes(): Promise<IncomeType[]> {
   const { data, error } = await getSupabase()
     .from("income_types")
-    .select("id, user_id, name, is_default, created_at")
+    .select("id, user_id, name, is_default, sort_order, created_at")
+    .order("sort_order", { ascending: true })
     .order("is_default", { ascending: false })
     .order("name", { ascending: true });
   if (error) throw toPortugueseIncomeError(error);
   return (data ?? []) as IncomeType[];
 }
 
-export async function createIncomeType(name: string): Promise<IncomeType> {
+export async function createIncomeType(name: string, sortOrder?: number): Promise<IncomeType> {
   const parsed = incomeTypeSchema.parse({ name });
+  const payload: { name: string; sort_order?: number } =
+    typeof sortOrder === "number"
+      ? { name: parsed.name, sort_order: sortOrder }
+      : { name: parsed.name };
   const { data, error } = await getSupabase()
     .from("income_types")
-    .insert({ name: parsed.name })
-    .select("id, user_id, name, is_default, created_at")
+    .insert(payload)
+    .select("id, user_id, name, is_default, sort_order, created_at")
     .single();
   if (error) throw toPortugueseIncomeError(error);
   return data as IncomeType;
+}
+
+export async function reorderIncomeTypes(orderedIds: string[]): Promise<void> {
+  const supabase = getSupabase();
+  for (let index = 0; index < orderedIds.length; index += 1) {
+    const id = orderedIds[index]!;
+    const { error } = await supabase
+      .from("income_types")
+      .update({ sort_order: index })
+      .eq("id", id);
+    if (error) throw toPortugueseIncomeError(error);
+  }
 }
 
 export async function deleteIncomeType(id: string): Promise<void> {

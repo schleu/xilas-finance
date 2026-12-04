@@ -36,4 +36,13 @@ describe("MonthNavigator (014 / T-02)", () => {
     await user.click(screen.getByRole("button", { name: /mês atual/i }));
     expect(onChange).toHaveBeenCalledWith("2026-11");
   });
+
+  it("exibe o nome do mês anterior e próximo nos botões laterais (Spec 021 / US-1)", () => {
+    render(<MonthNavigator month="2026-11" currentMonth="2026-11" onChange={vi.fn()} />);
+
+    const prevButton = screen.getByRole("button", { name: /mês anterior/i });
+    const nextButton = screen.getByRole("button", { name: /próximo mês/i });
+    expect(prevButton).toHaveAttribute("title", "Outubro de 2026");
+    expect(nextButton).toHaveAttribute("title", "Dezembro de 2026");
+  });
 });

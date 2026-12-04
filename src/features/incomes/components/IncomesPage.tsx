@@ -24,6 +24,8 @@ import {
 import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MonthNavigator } from "@/components/ui/month-navigator";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -36,11 +38,10 @@ import { useBanks } from "@/features/banks/hooks/useBanks";
 import { currentMonthFortaleza, todayIsoFortaleza } from "@/features/bills/schemas/billSchema";
 import { CsvImportDialog } from "@/features/csvImport/components/CsvImportDialog";
 import type { IncomeWithRelations } from "@/features/incomes/api/incomesApi";
+import { IncomeTypesManager } from "@/features/incomes/components/IncomeTypesSection";
 import {
   useCreateIncome,
-  useCreateIncomeType,
   useDeleteIncome,
-  useDeleteIncomeType,
   useIncomes,
   useIncomeTypes,
   useUpdateIncome,
@@ -49,7 +50,6 @@ import {
   INCOME_NATURES,
   INCOME_NATURE_LABELS,
   incomeSchema,
-  incomeTypeSchema,
   type IncomeNature,
 } from "@/features/incomes/schemas/incomeSchema";
 import { formatDateBR } from "@/lib/dates";
@@ -75,7 +75,7 @@ function SortIcon({ active, direction }: { active: boolean; direction?: "asc" | 
 
 export function IncomesPage() {
   const defaultMonth = currentMonthFortaleza();
-  const [month, setMonth] = useState(defaultMonth);
+  const [month, setMonth] = useState("");
   const [natureFilter, setNatureFilter] = useState<IncomeNature | "all">("all");
   const [typeFilter, setTypeFilter] = useState("");
   const [showFiltersModal, setShowFiltersModal] = useState(false);
@@ -85,6 +85,7 @@ export function IncomesPage() {
   const [editingIncome, setEditingIncome] = useState<IncomeWithRelations | null>(null);
   const [deletingIncome, setDeletingIncome] = useState<IncomeWithRelations | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reopenAfterCreate, setReopenAfterCreate] = useState(false);
 
   // Form state
   const [description, setDescription] = useState("");
@@ -93,7 +94,6 @@ export function IncomesPage() {
   const [nature, setNature] = useState<IncomeNature>("fixed");
   const [incomeTypeId, setIncomeTypeId] = useState("");
   const [bankId, setBankId] = useState("");
-  const [newTypeName, setNewTypeName] = useState("");
 
   const { data: incomeTypes = [] } = useIncomeTypes();
   const { data: banks = [] } = useBanks();
@@ -110,8 +110,6 @@ export function IncomesPage() {
   const createMutation = useCreateIncome();
   const updateMutation = useUpdateIncome();
   const deleteMutation = useDeleteIncome();
-  const createTypeMutation = useCreateIncomeType();
-  const deleteTypeMutation = useDeleteIncomeType();
 
   const sortAccessors = useMemo(
     () => ({
@@ -128,20 +126,19 @@ export function IncomesPage() {
   const { sort, sortedRows: sortedIncomes, toggleSort, getAriaSort } = useTableSort<
     IncomeWithRelations,
     IncomeSortKey
-  >(incomes, sortAccessors);
+  >(incomes, sortAccessors, { key: "received_date", direction: "desc" });
 
   const resolvedTypeId = incomeTypeId || incomeTypes[0]?.id || "";
   const totalMonthCents = incomes.reduce((sum, item) => sum + item.amount_cents, 0);
-  const hasCustomFilters =
-    month !== defaultMonth || natureFilter !== "all" || typeFilter !== "";
+  const hasCustomFilters = month !== "" || natureFilter !== "all" || typeFilter !== "";
 
   const clearFilters = () => {
-    setMonth(defaultMonth);
+    setMonth("");
     setNatureFilter("all");
     setTypeFilter("");
   };
 
-  const resetForm = () => {
+  const clearFormFields = () => {
     setDescription("");
     setAmountText("");
     setReceivedDate(todayIsoFortaleza());
@@ -149,8 +146,12 @@ export function IncomesPage() {
     setIncomeTypeId("");
     setBankId("");
     setEditingIncome(null);
-    setShowFormModal(false);
     setActionError(null);
+  };
+
+  const resetForm = () => {
+    clearFormFields();
+    setShowFormModal(false);
   };
 
   const openCreateModal = () => {
@@ -199,30 +200,17 @@ export function IncomesPage() {
     try {
       if (editingIncome) {
         await updateMutation.mutateAsync({ id: editingIncome.id, input: parsed.data });
+        resetForm();
       } else {
         await createMutation.mutateAsync(parsed.data);
+        if (reopenAfterCreate) {
+          clearFormFields();
+        } else {
+          resetForm();
+        }
       }
-      resetForm();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Não foi possível salvar a renda.");
-    }
-  };
-
-  const handleCreateType = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setActionError(null);
-    const parsed = incomeTypeSchema.safeParse({ name: newTypeName });
-    if (!parsed.success) {
-      setActionError(parsed.error.issues[0]?.message ?? "Nome inválido.");
-      return;
-    }
-    try {
-      await createTypeMutation.mutateAsync(parsed.data.name);
-      setNewTypeName("");
-    } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : "Não foi possível criar o tipo de renda.",
-      );
     }
   };
 
@@ -277,16 +265,32 @@ export function IncomesPage() {
             <Tags className="h-4 w-4" aria-hidden="true" />
             Tipos de renda
           </Button>
-          <Button type="button" variant="outline" onClick={() => setShowCsvImport(true)}>
-            <Upload className="h-4 w-4" aria-hidden="true" />
-            Importar
-          </Button>
-          <Button type="button" onClick={openCreateModal}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Nova renda
-          </Button>
+          <IconTooltipButton
+            label="Importar"
+            variant="outline"
+            size="icon"
+            icon={<Upload className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => setShowCsvImport(true)}
+          />
+          <IconTooltipButton
+            label="Nova renda"
+            variant="default"
+            size="icon"
+            icon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            onClick={openCreateModal}
+          />
         </div>
       </div>
+
+      {month && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <MonthNavigator
+            month={month}
+            currentMonth={defaultMonth}
+            onChange={setMonth}
+          />
+        </div>
+      )}
 
       {showCsvImport && (
         <CsvImportDialog
@@ -393,13 +397,25 @@ export function IncomesPage() {
               </select>
             </div>
 
+            {!editingIncome && (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={reopenAfterCreate}
+                  onChange={(e) => setReopenAfterCreate(e.target.checked)}
+                  className="h-4 w-4 rounded border-input accent-primary"
+                />
+                <span>Reabrir modal após cadastrar</span>
+              </label>
+            )}
+
             {actionError && (
               <p role="alert" className="text-sm text-destructive sm:col-span-2">
                 {actionError}
               </p>
             )}
 
-            <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
               <Button type="button" variant="outline" onClick={resetForm}>
                 Cancelar
               </Button>
@@ -529,9 +545,7 @@ export function IncomesPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Carregando rendas...
-            </p>
+            <TableSkeleton rows={5} columns={7} label="Carregando rendas..." />
           ) : sortedIncomes.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               Nenhuma renda encontrada para os filtros selecionados.
@@ -596,58 +610,11 @@ export function IncomesPage() {
           <DialogHeader>
             <DialogTitle>Tipos de renda</DialogTitle>
             <DialogDescription>
-              Salário, Freela e Outros vêm prontos; você pode adicionar ou remover tipos personalizados.
+              Salário, Freela e Outros vêm prontos; defina a ordem do seletor ou adicione tipos personalizados.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4">
-            <form onSubmit={(e) => void handleCreateType(e)} className="flex flex-wrap gap-2">
-              <Label htmlFor="new-income-type" className="sr-only">
-                Novo tipo de renda
-              </Label>
-              <Input
-                id="new-income-type"
-                className="flex-1"
-                value={newTypeName}
-                onChange={(e) => setNewTypeName(e.target.value)}
-                placeholder="Ex.: Dividendos, Aluguel recebido"
-              />
-              <Button type="submit" size="sm" disabled={createTypeMutation.isPending}>
-                Adicionar tipo
-              </Button>
-            </form>
-
-            {actionError && (
-              <p role="alert" className="text-sm text-destructive">
-                {actionError}
-              </p>
-            )}
-
-            <div className="flex flex-wrap gap-2">
-              {incomeTypes.map((type) => (
-                <span
-                  key={type.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border bg-income-soft px-3 py-1 text-xs font-medium"
-                >
-                  {type.name}
-                  {!type.is_default && (
-                    <button
-                      type="button"
-                      aria-label={`Excluir tipo ${type.name}`}
-                      className="text-destructive hover:underline"
-                      onClick={() =>
-                        void deleteTypeMutation.mutateAsync(type.id).catch((err) => {
-                          setActionError(err instanceof Error ? err.message : "Erro ao excluir tipo.");
-                        })
-                      }
-                    >
-                      ×
-                    </button>
-                  )}
-                </span>
-              ))}
-            </div>
-          </div>
+          <IncomeTypesManager embedded />
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setShowTypesModal(false)}>

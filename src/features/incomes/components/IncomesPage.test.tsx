@@ -14,6 +14,7 @@ vi.mock("@/features/incomes/api/incomesApi", () => ({
   listIncomeTypes: vi.fn(),
   createIncomeType: vi.fn(),
   deleteIncomeType: vi.fn(),
+  reorderIncomeTypes: vi.fn(),
   listIncomes: vi.fn(),
   createIncome: vi.fn(),
   updateIncome: vi.fn(),
@@ -182,7 +183,58 @@ describe("IncomesPage (005 & 012 / US-3)", () => {
     await user.click(within(dialog).getByRole("button", { name: /adicionar tipo/i }));
 
     await waitFor(() => {
-      expect(incomesApi.createIncomeType).toHaveBeenCalledWith("Dividendos");
+      expect(incomesApi.createIncomeType).toHaveBeenCalledWith("Dividendos", 2);
     });
+
+    await user.click(within(dialog).getByRole("button", { name: /mover freela para cima/i }));
+    await waitFor(() => {
+      expect(incomesApi.reorderIncomeTypes).toHaveBeenCalledWith([
+        "22222222-2222-4222-8222-222222222222",
+        "11111111-1111-4111-8111-111111111111",
+      ]);
+    });
+  });
+
+  it("inicia ordenado por data, exibe MonthNavigator só ao filtrar mês e suporta reabrir modal (Spec 021)", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <IncomesPage />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("Salário Novembro");
+    // MonthNavigator não aparece antes de aplicar filtro de mês
+    expect(screen.queryByRole("navigation", { name: /navegação de mês/i })).not.toBeInTheDocument();
+    // Coluna Data inicia ordenada descendentemente
+    const dateHeader = screen.getByRole("columnheader", { name: /data/i });
+    expect(dateHeader).toHaveAttribute("aria-sort", "descending");
+
+    // Aplicar filtro de mês exibe MonthNavigator
+    await user.click(screen.getByRole("button", { name: /^filtros$/i }));
+    const filterDialog = await screen.findByRole("dialog");
+    await user.type(within(filterDialog).getByLabelText(/^mês$/i), "2026-11");
+    await user.click(within(filterDialog).getByRole("button", { name: /aplicar/i }));
+    expect(screen.getByRole("navigation", { name: /navegação de mês/i })).toBeInTheDocument();
+
+    // Limpar filtros oculta MonthNavigator novamente
+    await user.click(screen.getByRole("button", { name: /limpar filtros/i }));
+    expect(screen.queryByRole("navigation", { name: /navegação de mês/i })).not.toBeInTheDocument();
+
+    // Reabrir modal após cadastrar mantém o modal aberto
+    await user.click(screen.getByRole("button", { name: /nova renda/i }));
+    const createDialog = await screen.findByRole("dialog");
+    await user.type(within(createDialog).getByLabelText(/descrição/i), "Freela Extra");
+    await user.type(within(createDialog).getByLabelText(/valor/i), "500,00");
+    await user.click(within(createDialog).getByLabelText(/reabrir modal após cadastrar/i));
+    await user.click(within(createDialog).getByRole("button", { name: /cadastrar renda/i }));
+
+    await waitFor(() => {
+      expect(incomesApi.createIncome).toHaveBeenCalled();
+    });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByLabelText(/descrição/i)).toHaveValue("");
   });
 });
