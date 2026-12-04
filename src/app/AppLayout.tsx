@@ -16,6 +16,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { getGradientTheme } from "@/app/gradientThemes";
 import { useTheme } from "@/app/themeContext";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -104,9 +105,10 @@ export function AppLayout() {
           <div className="flex items-center gap-5">
             <Link
               to="/"
-              className="rounded-md text-lg font-semibold tracking-tight transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-2 rounded-md text-lg font-semibold tracking-tight transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Xilas Finance
+              <BrandLogo size={26} decorative />
+              <span>Xilas Finance</span>
             </Link>
 
             <nav

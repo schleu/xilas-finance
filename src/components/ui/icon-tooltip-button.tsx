@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 
 type ButtonProps = React.ComponentProps<typeof Button>;
 
-interface IconTooltipButtonProps extends Omit<ButtonProps, "size" | "children"> {
+interface IconTooltipButtonProps extends Omit<ButtonProps, "children"> {
   label: string;
   icon: React.ReactNode;
 }
@@ -17,6 +17,7 @@ export function IconTooltipButton({
   label,
   icon,
   variant = "ghost",
+  size = "icon-sm",
   type = "button",
   ...props
 }: IconTooltipButtonProps) {
@@ -26,7 +27,7 @@ export function IconTooltipButton({
         <TooltipTrigger asChild>
           <Button
             type={type}
-            size="icon-sm"
+            size={size}
             variant={variant}
             aria-label={label}
             title={label}
