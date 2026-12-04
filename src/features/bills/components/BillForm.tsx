@@ -1,19 +1,38 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Bank } from "@/features/banks/api/banksApi";
 import type { Bill, RecurringEditScope } from "@/features/bills/api/billsApi";
+import {
+  CardInvoiceEntriesSection,
+  draftPurchaseEntriesToInputs,
+  type DraftPurchaseEntry,
+} from "@/features/bills/components/CardInvoiceEntriesSection";
 import { StoreAutocomplete } from "@/features/bills/components/StoreAutocomplete";
 import {
   SupermarketItemsSection,
   draftSubItemsToInputs,
   type DraftSubItem,
 } from "@/features/bills/components/SupermarketItemsSection";
-import type {
-  BillItemInput,
-  SupermarketPaymentMethod,
+import {
+  findDuplicateBill,
+  normalizeBillText,
+  type DuplicateBillCandidate,
+} from "@/features/bills/lib/duplicateBill";
+import { renderPresetIcon } from "@/features/bills/lib/presetIcons";
+import {
+  isSupermarketExpense,
+  type BillItemInput,
+  type BillPurchaseEntryInput,
+  type SupermarketPaymentMethod,
 } from "@/features/bills/schemas/billItemSchema";
+import {
+  DEFAULT_BILL_PRESETS,
+  type BillPresetItem,
+} from "@/features/bills/schemas/billPresetSchema";
 import {
   BILL_STATUSES,
   BILL_STATUS_LABELS,
@@ -21,10 +40,12 @@ import {
   PAYMENT_TYPE_LABELS,
   billSchema,
   currentMonthFortaleza,
+  isCardInvoicePaymentType,
   maskBankCode,
   todayIsoFortaleza,
   type BillInput,
   type BillStatus,
+  type CardInvoicePaymentType,
   type PaymentType,
 } from "@/features/bills/schemas/billSchema";
 import type { Category } from "@/features/categories/api/categoriesApi";
@@ -32,17 +53,46 @@ import type { Store } from "@/features/stores/api/storesApi";
 import { clampDueDate } from "@/lib/dates";
 import { centsToBRInput, normalizeDecimalInput, parseBRLToCents } from "@/lib/money";
 
+export type TargetInvoiceOption =
+  | { mode: "existing"; invoiceId: string }
+  | { mode: "auto_create"; paymentType: CardInvoicePaymentType };
+
 export type BillFormSubmitMeta = {
   recurring?: boolean;
   editScope?: RecurringEditScope;
   items?: BillItemInput[];
+  purchaseEntries?: BillPurchaseEntryInput[];
+  targetInvoice?: TargetInvoiceOption;
+};
+
+export interface CardInvoiceSummary {
+  id: string;
+  description: string;
+  payment_type: CardInvoicePaymentType;
+}
+
+export type BillFormDraft = {
+  description?: string;
+  company?: string | null;
+  store_id?: string | null;
+  category_id?: string;
+  amount_cents?: number | null;
+  due_date?: string;
+  reference_month?: string | null;
+  payment_type?: PaymentType;
+  nfe_url?: string | null;
+  items?: DraftSubItem[];
 };
 
 type Props = {
   categories: Category[];
   stores?: Store[];
   banks?: Bank[];
+  presets?: ReadonlyArray<BillPresetItem>;
+  cardInvoices?: ReadonlyArray<CardInvoiceSummary>;
   initialBill?: Bill;
+  initialDraft?: BillFormDraft;
+  existingBills?: DuplicateBillCandidate[];
   onSubmit: (data: BillInput, meta?: BillFormSubmitMeta) => Promise<void> | void;
   onCancel?: () => void;
   isSubmitting?: boolean;
@@ -54,26 +104,42 @@ export function BillForm({
   categories,
   stores = [],
   banks = [],
+  presets,
+  cardInvoices = [],
   initialBill,
+  initialDraft,
+  existingBills = [],
   onSubmit,
   onCancel,
   isSubmitting = false,
 }: Props) {
-  const [description, setDescription] = useState(initialBill?.description ?? "");
-  const [company, setCompany] = useState(initialBill?.company ?? "");
-  const [storeId, setStoreId] = useState(initialBill?.store_id ?? "");
+  const [description, setDescription] = useState(
+    initialBill?.description ?? initialDraft?.description ?? "",
+  );
+  const [company, setCompany] = useState(initialBill?.company ?? initialDraft?.company ?? "");
+  const [storeId, setStoreId] = useState(initialBill?.store_id ?? initialDraft?.store_id ?? "");
   const [categoryId, setCategoryId] = useState(
-    initialBill?.category_id ?? categories[0]?.id ?? "",
+    initialBill?.category_id ?? initialDraft?.category_id ?? categories[0]?.id ?? "",
   );
   const [amountText, setAmountText] = useState(
-    initialBill ? centsToBRInput(initialBill.amount_cents) : "",
+    initialBill
+      ? centsToBRInput(initialBill.amount_cents)
+      : initialDraft?.amount_cents
+        ? centsToBRInput(initialDraft.amount_cents)
+        : "",
   );
-  const [dueDate, setDueDate] = useState(initialBill?.due_date ?? todayIsoFortaleza());
+  const [dueDate, setDueDate] = useState(
+    initialBill?.due_date ?? initialDraft?.due_date ?? todayIsoFortaleza(),
+  );
   const [referenceMonth, setReferenceMonth] = useState(
-    initialBill?.reference_month ? initialBill.reference_month.slice(0, 7) : "",
+    initialBill?.reference_month
+      ? initialBill.reference_month.slice(0, 7)
+      : initialDraft?.reference_month
+        ? initialDraft.reference_month.slice(0, 7)
+        : currentMonthFortaleza(),
   );
   const [paymentType, setPaymentType] = useState<PaymentType>(
-    initialBill?.payment_type ?? "pix",
+    initialBill?.payment_type ?? initialDraft?.payment_type ?? "pix",
   );
   const [bankId, setBankId] = useState(initialBill?.bank_id ?? "");
   const [bank, setBank] = useState(initialBill?.bank ?? "");
@@ -86,14 +152,34 @@ export function BillForm({
   const [supermarketPayment, setSupermarketPayment] = useState<SupermarketPaymentMethod>(
     (initialBill?.supermarket_payment_method as SupermarketPaymentMethod | null) ?? "credit",
   );
-  const [nfeUrl, setNfeUrl] = useState(initialBill?.nfe_url ?? "");
-  const [subItems, setSubItems] = useState<DraftSubItem[]>([]);
+  const [nfeUrl, setNfeUrl] = useState(initialBill?.nfe_url ?? initialDraft?.nfe_url ?? "");
+  const [subItems, setSubItems] = useState<DraftSubItem[]>(initialDraft?.items ?? []);
+  const [purchaseEntries, setPurchaseEntries] = useState<DraftPurchaseEntry[]>([]);
+  const [targetInvoiceValue, setTargetInvoiceValue] = useState<string>(
+    cardInvoices[0]?.id ?? "__auto_food_voucher__",
+  );
+  const [showMoreOptions, setShowMoreOptions] = useState<boolean>(
+    Boolean(
+      initialBill ||
+        initialDraft?.company ||
+        initialDraft?.reference_month ||
+        initialDraft?.nfe_url,
+    ),
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const isEditingRecurring = Boolean(initialBill?.recurring_rule_id);
   const selectedCategory = categories.find((c) => c.id === categoryId);
-  const isSupermarket = selectedCategory?.name.trim().toLowerCase() === "supermercado";
+  const matchedSelectedStore = stores.find((s) => s.id === storeId);
+  const isSupermarket = isSupermarketExpense({
+    categoryName: selectedCategory?.name,
+    description,
+    company,
+    storeSubtype: matchedSelectedStore?.store_subtype,
+  });
+  const isCardInvoice = isCardInvoicePaymentType(paymentType);
+  const requiresSupermarketInvoiceLink = !initialBill && isSupermarket && !isCardInvoice;
   const debitBanks = banks.filter((b) => b.has_debit_account);
   const creditBanks = banks.filter((b) => b.has_credit_card);
 
@@ -184,21 +270,48 @@ export function BillForm({
       return;
     }
 
+    if (requiresSupermarketInvoiceLink && !targetInvoiceValue) {
+      setErrors({
+        target_invoice:
+          "Compras de supermercado, mercado ou padaria devem estar vinculadas a uma fatura de cartão (Crédito ou Alimentação Alelo).",
+      });
+      return;
+    }
+
     setErrors({});
+
+    if (existingBills.length > 0 && !requiresSupermarketInvoiceLink) {
+      const duplicate = findDuplicateBill(result.data, existingBills, initialBill?.id);
+      if (duplicate) {
+        setSubmitError(
+          "Já existe uma despesa cadastrada com a mesma descrição, valor, vencimento e mês de referência.",
+        );
+        return;
+      }
+    }
+
     const parsedItems = isSupermarket ? draftSubItemsToInputs(subItems) : [];
+    const parsedPurchaseEntries = isCardInvoice
+      ? draftPurchaseEntriesToInputs(purchaseEntries)
+      : [];
+    const targetInvoice: TargetInvoiceOption | undefined = requiresSupermarketInvoiceLink
+      ? targetInvoiceValue === "__auto_food_voucher__"
+        ? { mode: "auto_create", paymentType: "food_voucher" }
+        : targetInvoiceValue === "__auto_credit__"
+          ? { mode: "auto_create", paymentType: "credit" }
+          : { mode: "existing", invoiceId: targetInvoiceValue }
+      : undefined;
+
+    const meta: BillFormSubmitMeta = {};
+    if (isEditingRecurring) meta.editScope = editScope;
+    else if (!initialBill && recurring) meta.recurring = true;
+    if (parsedItems.length > 0) meta.items = parsedItems;
+    if (parsedPurchaseEntries.length > 0) meta.purchaseEntries = parsedPurchaseEntries;
+    if (targetInvoice) meta.targetInvoice = targetInvoice;
+
     try {
-      if (isEditingRecurring) {
-        await onSubmit(
-          result.data,
-          parsedItems.length > 0 ? { editScope, items: parsedItems } : { editScope },
-        );
-      } else if (!initialBill && recurring) {
-        await onSubmit(
-          result.data,
-          parsedItems.length > 0 ? { recurring: true, items: parsedItems } : { recurring: true },
-        );
-      } else if (parsedItems.length > 0) {
-        await onSubmit(result.data, { items: parsedItems });
+      if (Object.keys(meta).length > 0) {
+        await onSubmit(result.data, meta);
       } else {
         await onSubmit(result.data);
       }
@@ -207,8 +320,89 @@ export function BillForm({
     }
   };
 
+  const activePresets = presets && presets.length > 0 ? presets : DEFAULT_BILL_PRESETS;
+
+  const applyPreset = (preset: BillPresetItem) => {
+    // Reset complete form state before applying preset (Spec 018 / US-1)
+    setDescription("");
+    setCompany("");
+    setStoreId("");
+    setCategoryId(categories[0]?.id ?? "");
+    setAmountText("");
+    setDueDate(todayIsoFortaleza());
+    setReferenceMonth(currentMonthFortaleza());
+    setPaymentType("pix");
+    setBankId("");
+    setBank("");
+    setAgency("");
+    setAccountNumber("");
+    setStatus("pending");
+    setPaidAt("");
+    setRecurring(false);
+    setNfeUrl("");
+    setSubItems([]);
+    setErrors({});
+    setSubmitError(null);
+
+    // Apply preset fields
+    setDescription(preset.description);
+    const nextCompany = preset.company ?? "";
+    setCompany(nextCompany);
+
+    if (nextCompany) {
+      const matchedStore = stores.find(
+        (s) => normalizeBillText(s.name) === normalizeBillText(nextCompany),
+      );
+      setStoreId(matchedStore?.id ?? "");
+    }
+
+    if (preset.category_id && categories.some((c) => c.id === preset.category_id)) {
+      setCategoryId(preset.category_id);
+    } else if (preset.defaultCategoryName) {
+      const matchedCat = categories.find(
+        (c) => normalizeBillText(c.name) === normalizeBillText(preset.defaultCategoryName!),
+      );
+      if (matchedCat) {
+        setCategoryId(matchedCat.id);
+      }
+    }
+
+    setPaymentType(preset.payment_type);
+    if (preset.payment_type === "credit" && nextCompany) {
+      const matchedCreditBank = creditBanks.find(
+        (b) => normalizeBillText(b.name) === normalizeBillText(nextCompany),
+      );
+      if (matchedCreditBank) {
+        setBankId(matchedCreditBank.id);
+        if (matchedCreditBank.credit_card_due_day) {
+          const [yearStr, monthStr] = currentMonthFortaleza().split("-");
+          setDueDate(
+            clampDueDate(Number(yearStr), Number(monthStr), matchedCreditBank.credit_card_due_day),
+          );
+        }
+      }
+    }
+  };
+
   return (
     <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-4" noValidate>
+      {!initialBill && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Modelos pré-definidos</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Despesas pré-definidas">
+            {activePresets.map((preset) => (
+              <IconTooltipButton
+                key={preset.id}
+                label={preset.label}
+                variant="outline"
+                icon={renderPresetIcon(preset.icon)}
+                onClick={() => applyPreset(preset)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="bill-description">Descrição *</Label>
@@ -221,20 +415,6 @@ export function BillForm({
             placeholder="Ex.: Aluguel, Internet, Supermercado"
           />
           {errors.description && <p className="text-sm text-destructive">{errors.description}</p>}
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="bill-company">Empresa / Loja</Label>
-          <StoreAutocomplete
-            id="bill-company"
-            value={company}
-            stores={stores}
-            placeholder="Opcional"
-            onChange={(nextCompany, matchedId) => {
-              setCompany(nextCompany);
-              setStoreId(matchedId);
-            }}
-          />
         </div>
 
         <div className="space-y-1.5">
@@ -285,23 +465,6 @@ export function BillForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="bill-reference-month">Mês/Ano de referência</Label>
-          <Input
-            id="bill-reference-month"
-            type="month"
-            value={referenceMonth}
-            aria-invalid={Boolean(errors.reference_month)}
-            onChange={(e) => setReferenceMonth(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            Opcional: se vazio, usa o mês do vencimento.
-          </p>
-          {errors.reference_month && (
-            <p className="text-sm text-destructive">{errors.reference_month}</p>
-          )}
-        </div>
-
-        <div className="space-y-1.5">
           <Label htmlFor="bill-payment-type">Tipo de pagamento *</Label>
           <select
             id="bill-payment-type"
@@ -316,37 +479,150 @@ export function BillForm({
             ))}
           </select>
         </div>
+      </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="bill-status">Status *</Label>
-          <select
-            id="bill-status"
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={status}
-            onChange={(e) => handleStatusChange(e.target.value as BillStatus)}
+      {!initialBill && (
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showMoreOptions}
+            onClick={() => setShowMoreOptions((prev) => !prev)}
+            className="px-2 text-xs text-muted-foreground hover:text-foreground"
           >
-            {BILL_STATUSES.map((item) => (
-              <option key={item} value={item}>
-                {BILL_STATUS_LABELS[item]}
+            {showMoreOptions ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {showMoreOptions ? "Menos opções" : "Mais opções"}
+          </Button>
+        </div>
+      )}
+
+      {(showMoreOptions || Boolean(initialBill)) && (
+        <div className="grid gap-4 rounded-md border bg-muted/20 p-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bill-company">Empresa / Loja</Label>
+            <StoreAutocomplete
+              id="bill-company"
+              value={company}
+              stores={stores}
+              placeholder="Opcional"
+              onChange={(nextCompany, matchedId) => {
+                setCompany(nextCompany);
+                setStoreId(matchedId);
+              }}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="bill-reference-month">Mês/Ano de referência</Label>
+            <Input
+              id="bill-reference-month"
+              type="month"
+              value={referenceMonth}
+              aria-invalid={Boolean(errors.reference_month)}
+              onChange={(e) => setReferenceMonth(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Opcional: se vazio, usa o mês do vencimento.
+            </p>
+            {errors.reference_month && (
+              <p className="text-sm text-destructive">{errors.reference_month}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="bill-status">Status *</Label>
+            <select
+              id="bill-status"
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              value={status}
+              onChange={(e) => handleStatusChange(e.target.value as BillStatus)}
+            >
+              {BILL_STATUSES.map((item) => (
+                <option key={item} value={item}>
+                  {BILL_STATUS_LABELS[item]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {status === "paid" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="bill-paid-at">Data de pagamento</Label>
+              <Input
+                id="bill-paid-at"
+                type="date"
+                value={paidAt}
+                aria-invalid={Boolean(errors.paid_at)}
+                onChange={(e) => setPaidAt(e.target.value)}
+              />
+              {errors.paid_at && <p className="text-sm text-destructive">{errors.paid_at}</p>}
+            </div>
+          )}
+
+          {!initialBill && (
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <input
+                id="bill-recurring"
+                type="checkbox"
+                className="h-4 w-4 rounded border-input"
+                checked={recurring}
+                onChange={(e) => setRecurring(e.target.checked)}
+              />
+              <Label htmlFor="bill-recurring" className="font-normal">
+                Recorrente (gerar automaticamente todo mês)
+              </Label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {requiresSupermarketInvoiceLink && (
+        <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-4">
+          <Label htmlFor="bill-target-invoice">
+            Fatura de cartão vinculada (*supermercado) *
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            Compras de supermercado, mercado ou padaria devem pertencer a uma fatura de Cartão de
+            Crédito ou Alimentação (Alelo).
+          </p>
+          <select
+            id="bill-target-invoice"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            value={targetInvoiceValue}
+            aria-invalid={Boolean(errors.target_invoice)}
+            onChange={(e) => setTargetInvoiceValue(e.target.value)}
+          >
+            <option value="">Selecione uma fatura...</option>
+            {cardInvoices.map((inv) => (
+              <option key={inv.id} value={inv.id}>
+                {inv.description} ({PAYMENT_TYPE_LABELS[inv.payment_type]})
               </option>
             ))}
+            <option value="__auto_food_voucher__">
+              + Criar fatura Alimentação (Alelo) automaticamente
+            </option>
+            <option value="__auto_credit__">
+              + Criar fatura Cartão de Crédito automaticamente
+            </option>
           </select>
+          {errors.target_invoice && (
+            <p className="text-sm text-destructive">{errors.target_invoice}</p>
+          )}
         </div>
+      )}
 
-        {status === "paid" && (
-          <div className="space-y-1.5">
-            <Label htmlFor="bill-paid-at">Data de pagamento</Label>
-            <Input
-              id="bill-paid-at"
-              type="date"
-              value={paidAt}
-              aria-invalid={Boolean(errors.paid_at)}
-              onChange={(e) => setPaidAt(e.target.value)}
-            />
-            {errors.paid_at && <p className="text-sm text-destructive">{errors.paid_at}</p>}
-          </div>
-        )}
-      </div>
+      {isCardInvoice && (
+        <CardInvoiceEntriesSection
+          entries={purchaseEntries}
+          onEntriesChange={setPurchaseEntries}
+          onApplySumToInvoiceTotal={(sumCents) => setAmountText(centsToBRInput(sumCents))}
+        />
+      )}
 
       {paymentType === "credit" && creditBanks.length > 0 && (
         <div className="space-y-1.5 rounded-md border bg-muted/30 p-4">
@@ -453,21 +729,6 @@ export function BillForm({
             if (totalCents) setAmountText(centsToBRInput(totalCents));
           }}
         />
-      )}
-
-      {!initialBill && (
-        <div className="flex items-center gap-2">
-          <input
-            id="bill-recurring"
-            type="checkbox"
-            className="h-4 w-4 rounded border-input"
-            checked={recurring}
-            onChange={(e) => setRecurring(e.target.checked)}
-          />
-          <Label htmlFor="bill-recurring" className="font-normal">
-            Recorrente (gerar automaticamente todo mês)
-          </Label>
-        </div>
       )}
 
       {isEditingRecurring && (

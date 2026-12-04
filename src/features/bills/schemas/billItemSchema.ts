@@ -43,6 +43,20 @@ export const BILL_ITEM_CATEGORY_LABELS: Record<BillItemCategory, string> = {
 export const BILL_ITEM_UNITS = ["un", "kg", "g", "l", "ml", "pct"] as const;
 export type BillItemUnit = (typeof BILL_ITEM_UNITS)[number];
 
+export const BILL_ENTRY_TYPES = ["supermarket", "store", "other"] as const;
+export type BillEntryType = (typeof BILL_ENTRY_TYPES)[number];
+
+export const BILL_ENTRY_TYPE_LABELS: Record<BillEntryType, string> = {
+  supermarket: "*supermercado (Supermercado / Mercado / Padaria)",
+  store: "Loja (ex.: Amazon)",
+  other: "Outro",
+};
+
+const isoDateOptional = z
+  .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida."), z.literal(""), z.null()])
+  .optional()
+  .transform((value) => (value ? value : null));
+
 export const billItemSchema = z.object({
   description: z
     .string()
@@ -60,6 +74,50 @@ export const billItemSchema = z.object({
     .number()
     .int("Valor total deve estar em centavos inteiros.")
     .positive("Valor total deve ser maior que zero."),
+  item_type: z.enum(BILL_ENTRY_TYPES).optional(),
+  purchase_date: z
+    .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida."), z.literal(""), z.null()])
+    .optional(),
+  nfe_url: z.string().trim().nullable().optional(),
+  parent_item_id: z.string().uuid().nullable().optional(),
 });
 
 export type BillItemInput = z.output<typeof billItemSchema>;
+
+export const billPurchaseEntrySchema = z.object({
+  item_type: z.enum(BILL_ENTRY_TYPES).default("store"),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Informe a descrição da compra.")
+    .max(160, "Máximo de 160 caracteres."),
+  purchase_date: isoDateOptional,
+  total_cents: z
+    .number()
+    .int("Valor total deve estar em centavos inteiros.")
+    .positive("Valor total deve ser maior que zero."),
+  nfe_url: z.string().trim().nullable().optional(),
+  products: z.array(billItemSchema).default([]),
+});
+
+export type BillPurchaseEntryInput = z.output<typeof billPurchaseEntrySchema>;
+
+const SUPERMARKET_KEYWORDS = ["supermercado", "mercado", "padaria"];
+
+export function isSupermarketExpense(params: {
+  categoryName?: string | null;
+  description?: string | null;
+  company?: string | null;
+  storeSubtype?: string | null;
+}): boolean {
+  if (params.storeSubtype === "supermarket") return true;
+  const haystacks = [params.categoryName, params.description, params.company]
+    .filter(Boolean)
+    .map((v) =>
+      v!
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase(),
+    );
+  return haystacks.some((text) => SUPERMARKET_KEYWORDS.some((kw) => text.includes(kw)));
+}

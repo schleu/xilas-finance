@@ -7,6 +7,10 @@ import type { Category } from "@/features/categories/api/categoriesApi";
 import type { Store } from "@/features/stores/api/storesApi";
 import { BillForm } from "./BillForm";
 
+vi.mock("@/features/auth/hooks/useAuth", () => ({
+  useAuth: () => ({ session: { access_token: "test-token" }, user: { id: "u1" } }),
+}));
+
 const categories: Category[] = [
   {
     id: "11111111-1111-4111-8111-111111111111",
@@ -45,7 +49,9 @@ describe("BillForm (T-10, 009 & 012)", () => {
 
     expect(screen.getByLabelText(/vencimento/i)).toHaveValue(todayIsoFortaleza());
     expect(screen.queryByLabelText(/loja cadastrada/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/empresa \/ loja/i)).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /mais opções/i }));
     const companyInput = screen.getByLabelText(/empresa \/ loja/i);
     await user.click(companyInput);
     const option = await screen.findByRole("option", { name: "Assaí" });
@@ -69,6 +75,9 @@ describe("BillForm (T-10, 009 & 012)", () => {
           amount_cents: 12050,
           due_date: todayIsoFortaleza(),
           reference_month: `${todayIsoFortaleza().slice(0, 7)}-01`,
+        }),
+        expect.objectContaining({
+          targetInvoice: { mode: "auto_create", paymentType: "food_voucher" },
         }),
       );
     });
@@ -142,12 +151,14 @@ describe("BillForm (T-10, 009 & 012)", () => {
 
     render(<BillForm categories={categories} onSubmit={onSubmit} />);
 
+    await user.click(screen.getByRole("button", { name: /mais opções/i }));
     await user.type(screen.getByLabelText(/descrição/i), "Aluguel");
     await user.type(screen.getByLabelText(/empresa \/ loja/i), "Imobiliária");
     await user.selectOptions(screen.getByLabelText(/categoria/i), categories[0]!.id);
     await user.type(screen.getByLabelText(/valor/i), "1.250,50");
     await user.clear(screen.getByLabelText(/vencimento/i));
     await user.type(screen.getByLabelText(/vencimento/i), "2027-01-10");
+    await user.clear(screen.getByLabelText(/mês\/ano de referência/i));
     await user.type(screen.getByLabelText(/mês\/ano de referência/i), "2026-12");
     await user.selectOptions(screen.getByLabelText(/status/i), "paid");
 
@@ -213,6 +224,7 @@ describe("BillForm (T-10, 009 & 012)", () => {
     await user.type(screen.getByLabelText(/valor/i), "1500,00");
     await user.clear(screen.getByLabelText(/vencimento/i));
     await user.type(screen.getByLabelText(/vencimento/i), "2026-12-05");
+    await user.click(screen.getByRole("button", { name: /mais opções/i }));
     await user.click(screen.getByLabelText(/^recorrente/i));
     await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
 
@@ -257,6 +269,98 @@ describe("BillForm (T-10, 009 & 012)", () => {
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({ description: "Academia" }),
         { editScope: "future" },
+      );
+    });
+  });
+
+  it("preenche mês de referência com o mês atual, oferece pré-definidos e bloqueia duplicidade (Spec 014 / US-3)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const currentMonth = todayIsoFortaleza().slice(0, 7);
+
+    render(
+      <BillForm
+        categories={categories}
+        stores={stores}
+        existingBills={[
+          {
+            id: "existing-1",
+            description: "Água",
+            amount_cents: 12000,
+            due_date: todayIsoFortaleza(),
+            reference_month: `${currentMonth}-01`,
+          },
+        ]}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /mais opções/i }));
+    expect(screen.getByLabelText(/mês\/ano de referência/i)).toHaveValue(currentMonth);
+
+    await user.click(screen.getByRole("button", { name: /água · cagece/i }));
+    expect(screen.getByLabelText(/descrição/i)).toHaveValue("Água");
+    expect(screen.getByLabelText(/empresa \/ loja/i)).toHaveValue("Cagece");
+    expect(screen.getByLabelText(/categoria/i)).toHaveValue(categories[0]!.id);
+    expect(screen.getByLabelText(/tipo de pagamento/i)).toHaveValue("pix");
+
+    await user.type(screen.getByLabelText(/valor/i), "120,00");
+    await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
+
+    expect(await screen.findByText(/já existe uma despesa cadastrada/i)).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /fatura cartão de crédito · nubank/i }));
+    expect(screen.getByLabelText(/descrição/i)).toHaveValue("Fatura Cartão de Crédito");
+    expect(screen.getByLabelText(/empresa \/ loja/i)).toHaveValue("Nubank");
+    expect(screen.getByLabelText(/tipo de pagamento/i)).toHaveValue("credit");
+    expect(screen.getByLabelText(/valor/i)).toHaveValue("");
+  });
+
+  it("suporta subitens em 2 níveis na fatura de cartão e bloqueia *supermercado sem fatura vinculada (Spec 019)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+
+    render(<BillForm categories={categories} stores={stores} onSubmit={onSubmit} />);
+
+    // *supermercado sem fatura vinculada deve ser bloqueado
+    await user.type(screen.getByLabelText(/descrição/i), "Padaria do Bairro");
+    await user.type(screen.getByLabelText(/valor/i), "35,00");
+    const invoiceSelect = screen.getByLabelText(/fatura de cartão vinculada/i);
+    await user.selectOptions(invoiceSelect, "");
+    await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
+    expect(
+      await screen.findByText(/devem estar vinculadas a uma fatura de cartão/i),
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    // Fatura Alimentação (Alelo) com subitens em 2 níveis
+    await user.selectOptions(screen.getByLabelText(/tipo de pagamento/i), "food_voucher");
+    await user.click(screen.getByRole("button", { name: /adicionar compra/i }));
+    await user.type(screen.getByLabelText(/estabelecimento \/ compra/i), "Assaí 15/11");
+    await user.click(screen.getByRole("button", { name: /adicionar produto/i }));
+    await user.type(screen.getByLabelText(/descrição do produto/i), "Arroz");
+    await user.type(screen.getByLabelText(/valor unitário/i), "5,00");
+    await user.click(screen.getByRole("button", { name: /usar soma como valor da fatura/i }));
+    expect(screen.getByLabelText(/valor \(r\$\)/i)).toHaveValue("5,00");
+
+    await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payment_type: "food_voucher",
+          amount_cents: 500,
+        }),
+        expect.objectContaining({
+          purchaseEntries: [
+            expect.objectContaining({
+              item_type: "supermarket",
+              description: "Assaí 15/11",
+              total_cents: 500,
+              products: [expect.objectContaining({ description: "Arroz", total_cents: 500 })],
+            }),
+          ],
+        }),
       );
     });
   });

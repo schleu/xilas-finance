@@ -8,6 +8,10 @@ import * as categoriesApi from "@/features/categories/api/categoriesApi";
 import type { Category } from "@/features/categories/api/categoriesApi";
 import { BillsPage } from "./BillsPage";
 
+vi.mock("@/features/auth/hooks/useAuth", () => ({
+  useAuth: () => ({ session: { access_token: "test-token" }, user: { id: "u1" } }),
+}));
+
 vi.mock("@/features/bills/api/billsApi", () => ({
   listBills: vi.fn(),
   createBill: vi.fn(),
@@ -27,6 +31,10 @@ vi.mock("@/features/stores/api/storesApi", () => ({
 
 vi.mock("@/features/banks/api/banksApi", () => ({
   listBanks: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/features/bills/api/billPresetsApi", () => ({
+  listBillPresets: vi.fn().mockResolvedValue([]),
 }));
 
 const mockedBillsApi = vi.mocked(billsApi);
@@ -227,6 +235,33 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
     await user.click(within(stopDialog).getByRole("button", { name: /confirmar encerramento/i }));
     await waitFor(() => {
       expect(mockedBillsApi.stopRecurringRule).toHaveBeenCalledWith("rule-99");
+    });
+  });
+
+  it("exibe filtro de mês fora do modal e botão Ler QR Code entre Importar e Nova despesa (Spec 014 / US-1 & US-2)", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText("Energia elétrica");
+
+    // Botão Ler QR Code entre Importar e Nova despesa
+    const importBtn = screen.getByRole("button", { name: /^importar$/i });
+    const qrBtn = screen.getByRole("button", { name: /ler qr code/i });
+    const newBtn = screen.getByRole("button", { name: /nova despesa/i });
+    expect(importBtn.compareDocumentPosition(qrBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(qrBtn.compareDocumentPosition(newBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Filtro de mês fora do modal com selecionador clicável
+    await user.click(screen.getByRole("button", { name: /selecionar mês/i }));
+    const pickerDialog = screen.getByRole("dialog", { name: /selecionador de mês/i });
+    await user.click(within(pickerDialog).getByRole("button", { name: "Jan" }));
+
+    await waitFor(() => {
+      expect(mockedBillsApi.listBills).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          month: expect.stringMatching(/^\d{4}-01$/),
+        }),
+      );
     });
   });
 });

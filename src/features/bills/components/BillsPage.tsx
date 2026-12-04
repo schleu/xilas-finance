@@ -7,13 +7,14 @@ import {
   Filter,
   Pencil,
   Plus,
+  QrCode,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ import {
 import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MonthNavigator } from "@/components/ui/month-navigator";
 import {
   Table,
   TableBody,
@@ -33,10 +35,28 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useBanks } from "@/features/banks/hooks/useBanks";
-import { replaceBillItems } from "@/features/bills/api/billItemsApi";
-import type { BillStatusFilter, BillWithCategory } from "@/features/bills/api/billsApi";
-import { BillForm, type BillFormSubmitMeta } from "@/features/bills/components/BillForm";
+import {
+  appendBillPurchaseEntry,
+  replaceBillItems,
+  replaceBillPurchaseEntries,
+} from "@/features/bills/api/billItemsApi";
+import {
+  listBills,
+  type BillStatusFilter,
+  type BillWithCategory,
+} from "@/features/bills/api/billsApi";
+import {
+  BillForm,
+  type BillFormDraft,
+  type BillFormSubmitMeta,
+} from "@/features/bills/components/BillForm";
+import { QrCodeScannerModal } from "@/features/bills/components/QrCodeScannerModal";
+import type { DraftSubItem } from "@/features/bills/components/SupermarketItemsSection";
+import { findDuplicateBill, normalizeBillText } from "@/features/bills/lib/duplicateBill";
+import type { BillItemInput } from "@/features/bills/schemas/billItemSchema";
+import { useBillPresets } from "@/features/bills/hooks/useBillPresets";
 import {
   useBills,
   useCreateBill,
@@ -50,6 +70,7 @@ import {
   currentMonthFortaleza,
   formatReferenceMonthBR,
   isBillOverdue,
+  isCardInvoicePaymentType,
   maskBankCode,
   type BillInput,
 } from "@/features/bills/schemas/billSchema";
@@ -80,6 +101,7 @@ function SortIcon({ active, direction }: { active: boolean; direction?: "asc" | 
 }
 
 export function BillsPage() {
+  const { session } = useAuth();
   const defaultMonth = currentMonthFortaleza();
   const [month, setMonth] = useState(defaultMonth);
   const [categoryId, setCategoryId] = useState("");
@@ -87,6 +109,10 @@ export function BillsPage() {
   const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [isParsingQr, setIsParsingQr] = useState(false);
+  const [qrDraft, setQrDraft] = useState<BillFormDraft | undefined>(undefined);
+  const [qrDraftVersion, setQrDraftVersion] = useState(0);
   const [editingBill, setEditingBill] = useState<BillWithCategory | null>(null);
   const [deletingBill, setDeletingBill] = useState<BillWithCategory | null>(null);
   const [stoppingRuleBill, setStoppingRuleBill] = useState<BillWithCategory | null>(null);
@@ -95,6 +121,7 @@ export function BillsPage() {
   const { data: categories = [] } = useCategories();
   const { data: stores = [] } = useStores();
   const { data: banks = [] } = useBanks();
+  const { data: billPresets = [] } = useBillPresets();
   const {
     data: bills = [],
     isLoading,
@@ -140,12 +167,154 @@ export function BillsPage() {
     setStatusFilter("all");
   };
 
+  const handleQrDetected = async (url: string) => {
+    setShowQrModal(false);
+    setActionError(null);
+    setIsParsingQr(true);
+
+    const supermarketCategory = categories.find(
+      (c) => normalizeBillText(c.name) === "supermercado",
+    );
+
+    try {
+      const response = await fetch("/api/nfe/parse", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ url }),
+      });
+
+      const data = (await response.json()) as {
+        error?: string;
+        marketName?: string | null;
+        issuedDate?: string | null;
+        totalCents?: number | null;
+        items?: BillItemInput[];
+      };
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Não foi possível ler os dados da NF-e.");
+      }
+
+      const matchedStore = data.marketName
+        ? stores.find((s) => normalizeBillText(s.name) === normalizeBillText(data.marketName!))
+        : undefined;
+
+      const draftItems: DraftSubItem[] = Array.isArray(data.items)
+        ? data.items.map((item, idx) => ({
+            localId: `qr-sub-${Date.now()}-${idx}`,
+            description: item.description,
+            item_category: item.item_category,
+            quantityText: String(item.quantity).replace(".", ","),
+            unit: item.unit,
+            unitPriceText: `${Math.trunc(item.unit_price_cents / 100)},${String(Math.abs(item.unit_price_cents % 100)).padStart(2, "0")}`,
+            totalText: `${Math.trunc(item.total_cents / 100)},${String(Math.abs(item.total_cents % 100)).padStart(2, "0")}`,
+          }))
+        : [];
+
+      setQrDraft({
+        description: data.marketName ? `Compra ${data.marketName}` : "Compra supermercado",
+        company: matchedStore?.name ?? data.marketName ?? "",
+        store_id: matchedStore?.id ?? null,
+        category_id: supermarketCategory?.id,
+        amount_cents: data.totalCents ?? null,
+        due_date: data.issuedDate ?? undefined,
+        reference_month: data.issuedDate ? data.issuedDate.slice(0, 7) : undefined,
+        nfe_url: url,
+        items: draftItems,
+      });
+      setQrDraftVersion((v) => v + 1);
+      setEditingBill(null);
+      setShowCreateModal(true);
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível ler o QR Code. Você pode preencher a despesa manualmente.",
+      );
+      setQrDraft({
+        category_id: supermarketCategory?.id,
+        nfe_url: url,
+      });
+      setQrDraftVersion((v) => v + 1);
+      setEditingBill(null);
+      setShowCreateModal(true);
+    } finally {
+      setIsParsingQr(false);
+    }
+  };
+
+  const cardInvoices = useMemo(
+    () =>
+      bills
+        .filter((b) => isCardInvoicePaymentType(b.payment_type))
+        .map((b) => ({
+          id: b.id,
+          description: b.description,
+          payment_type: b.payment_type as "credit" | "food_voucher",
+        })),
+    [bills],
+  );
+
   const handleCreate = async (input: BillInput, meta?: BillFormSubmitMeta) => {
     setActionError(null);
+
+    if (meta?.targetInvoice) {
+      let targetInvoiceId: string;
+      if (meta.targetInvoice.mode === "existing") {
+        targetInvoiceId = meta.targetInvoice.invoiceId;
+      } else {
+        const creditCategory = categories.find(
+          (c) => normalizeBillText(c.name) === "cartao de credito",
+        );
+        const invoicePaymentType = meta.targetInvoice.paymentType;
+        const createdInvoice = await createMutation.mutateAsync({
+          input: {
+            ...input,
+            description:
+              invoicePaymentType === "food_voucher"
+                ? "Fatura Alimentação (Alelo)"
+                : "Fatura Cartão de Crédito",
+            company: invoicePaymentType === "food_voucher" ? "Alelo" : null,
+            category_id: creditCategory?.id ?? input.category_id,
+            payment_type: invoicePaymentType,
+            bank: null,
+            agency: null,
+            account_number: null,
+          },
+        });
+        targetInvoiceId = createdInvoice.id;
+      }
+
+      await appendBillPurchaseEntry(targetInvoiceId, {
+        item_type: "supermarket",
+        description: input.company || input.description,
+        purchase_date: input.due_date,
+        total_cents: input.amount_cents,
+        nfe_url: input.nfe_url ?? null,
+        products: meta.items ?? [],
+      });
+      setQrDraft(undefined);
+      setShowCreateModal(false);
+      return;
+    }
+
+    const refMonth = (input.reference_month ?? input.due_date).slice(0, 7);
+    const candidates = refMonth === month ? bills : await listBills({ month: refMonth });
+    if (findDuplicateBill(input, candidates)) {
+      throw new Error(
+        "Já existe uma despesa cadastrada com a mesma descrição, valor, vencimento e mês de referência.",
+      );
+    }
     const created = await createMutation.mutateAsync({ input, recurring: meta?.recurring });
-    if (meta?.items && meta.items.length > 0 && created?.id) {
+    if (meta?.purchaseEntries && meta.purchaseEntries.length > 0 && created?.id) {
+      await replaceBillPurchaseEntries(created.id, meta.purchaseEntries);
+    } else if (meta?.items && meta.items.length > 0 && created?.id) {
       await replaceBillItems(created.id, meta.items);
     }
+    setQrDraft(undefined);
     setShowCreateModal(false);
   };
 
@@ -159,7 +328,9 @@ export function BillsPage() {
       recurringRuleId: editingBill.recurring_rule_id,
       originalDueDate: editingBill.due_date,
     });
-    if (meta?.items) {
+    if (meta?.purchaseEntries && meta.purchaseEntries.length > 0) {
+      await replaceBillPurchaseEntries(editingBill.id, meta.purchaseEntries);
+    } else if (meta?.items) {
       await replaceBillItems(editingBill.id, meta.items);
     }
     setEditingBill(null);
@@ -232,10 +403,11 @@ export function BillsPage() {
             Filtros
           </Button>
           {hasCustomFilters && (
-            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-              <X className="h-4 w-4" aria-hidden="true" />
-              Limpar filtros
-            </Button>
+            <IconTooltipButton
+              label="Limpar filtros"
+              icon={<X className="h-4 w-4" aria-hidden="true" />}
+              onClick={clearFilters}
+            />
           )}
           <Button type="button" variant="outline" onClick={() => setShowCsvImport(true)}>
             <Upload className="h-4 w-4" aria-hidden="true" />
@@ -243,8 +415,18 @@ export function BillsPage() {
           </Button>
           <Button
             type="button"
+            variant="outline"
+            disabled={isParsingQr}
+            onClick={() => setShowQrModal(true)}
+          >
+            <QrCode className="h-4 w-4" aria-hidden="true" />
+            {isParsingQr ? "Lendo QR Code..." : "Ler QR Code"}
+          </Button>
+          <Button
+            type="button"
             onClick={() => {
               setEditingBill(null);
+              setQrDraft(undefined);
               setShowCreateModal(true);
             }}
           >
@@ -254,6 +436,21 @@ export function BillsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <MonthNavigator
+          month={month}
+          currentMonth={defaultMonth}
+          onChange={setMonth}
+        />
+      </div>
+
+      {showQrModal && (
+        <QrCodeScannerModal
+          onDetected={(url) => void handleQrDetected(url)}
+          onClose={() => setShowQrModal(false)}
+        />
+      )}
+
       {showCsvImport && (
         <CsvImportDialog
           open={showCsvImport}
@@ -261,6 +458,7 @@ export function BillsPage() {
           categories={categories}
           stores={stores}
           banks={banks}
+          existingBills={bills}
           onClose={() => setShowCsvImport(false)}
         />
       )}
@@ -272,6 +470,7 @@ export function BillsPage() {
           if (!open) {
             setShowCreateModal(false);
             setEditingBill(null);
+            setQrDraft(undefined);
           }
         }}
       >
@@ -291,17 +490,26 @@ export function BillsPage() {
               stores={stores}
               banks={banks}
               initialBill={editingBill}
+              existingBills={bills}
               onSubmit={handleUpdate}
               onCancel={() => setEditingBill(null)}
               isSubmitting={updateMutation.isPending}
             />
           ) : (
             <BillForm
+              key={`create-${qrDraftVersion}`}
               categories={categories}
               stores={stores}
               banks={banks}
+              presets={billPresets}
+              cardInvoices={cardInvoices}
+              initialDraft={qrDraft}
+              existingBills={bills}
               onSubmit={handleCreate}
-              onCancel={() => setShowCreateModal(false)}
+              onCancel={() => {
+                setShowCreateModal(false);
+                setQrDraft(undefined);
+              }}
               isSubmitting={createMutation.isPending}
             />
           )}
@@ -453,10 +661,7 @@ export function BillsPage() {
       )}
 
       <Card>
-        <CardHeader>
-          <CardTitle>Lançamentos</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           {isLoading ? (
             <p role="status" className="text-sm text-muted-foreground">
               Carregando contas...
@@ -540,7 +745,7 @@ export function BillsPage() {
                           {statusLabel}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right font-semibold whitespace-nowrap">
+                      <TableCell className="text-right font-semibold whitespace-nowrap text-expense">
                         {formatBRL(bill.amount_cents)}
                       </TableCell>
                       <TableCell className="text-right">
@@ -550,7 +755,7 @@ export function BillsPage() {
                               label="Marcar como pago"
                               icon={
                                 <CheckCircle2
-                                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                  className="h-4 w-4 text-income"
                                   aria-hidden="true"
                                 />
                               }

@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { SUPERMARKET_PAYMENT_METHODS } from "./billItemSchema.js";
 
-export const PAYMENT_TYPES = ["pix", "credit", "debit"] as const;
+export const PAYMENT_TYPES = ["pix", "credit", "debit", "food_voucher"] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
+
+export const CARD_INVOICE_PAYMENT_TYPES = ["credit", "food_voucher"] as const;
+export type CardInvoicePaymentType = (typeof CARD_INVOICE_PAYMENT_TYPES)[number];
+
+export function isCardInvoicePaymentType(value: PaymentType): value is CardInvoicePaymentType {
+  return value === "credit" || value === "food_voucher";
+}
 
 export const BILL_STATUSES = ["pending", "paid"] as const;
 export type BillStatus = (typeof BILL_STATUSES)[number];
@@ -11,6 +18,7 @@ export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
   pix: "Pix",
   credit: "Cartão de crédito",
   debit: "Débito em conta",
+  food_voucher: "Alimentação (Alelo)",
 };
 
 export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
