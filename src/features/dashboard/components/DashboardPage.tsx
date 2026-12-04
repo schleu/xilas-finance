@@ -1,17 +1,21 @@
 import { AlertTriangle, CircleCheck, Clock, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { MonthNavigator } from "@/components/ui/month-navigator";
+import { CardSkeleton } from "@/components/ui/skeleton";
 import { useBills } from "@/features/bills/hooks/useBills";
 import { currentMonthFortaleza } from "@/features/bills/schemas/billSchema";
 import {
   useMonthlyEvolution,
   useMonthlySummary,
+  usePeriodIncomeSummary,
   useSpendingByCategory,
 } from "@/features/dashboard/hooks/useDashboard";
-import { useMonthlyIncomeSummary } from "@/features/incomes/hooks/useIncomes";
+import { DEFAULT_HOME_PERIOD_FILTERS } from "@/features/settings/api/homePeriodFiltersApi";
+import { useHomePeriodFilters } from "@/features/settings/hooks/useHomePeriodFilters";
 import { formatMonthYearPT } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { MonthlyEvolutionChart } from "./MonthlyEvolutionChart";
@@ -21,17 +25,29 @@ import { UpcomingBillsCard } from "./UpcomingBillsCard";
 export function DashboardPage() {
   const currentMonth = currentMonthFortaleza();
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
-  const summaryQuery = useMonthlySummary(selectedMonth);
-  const incomeSummaryQuery = useMonthlyIncomeSummary(selectedMonth);
-  const categoryQuery = useSpendingByCategory(selectedMonth);
-  const evolutionQuery = useMonthlyEvolution(selectedMonth, 6);
+  const [periodMonths, setPeriodMonths] = useState(1);
+
+  const periodFiltersQuery = useHomePeriodFilters();
+  const periodOptions =
+    periodFiltersQuery.data && periodFiltersQuery.data.length > 0
+      ? periodFiltersQuery.data
+      : DEFAULT_HOME_PERIOD_FILTERS;
+
+  const summaryQuery = useMonthlySummary(selectedMonth, periodMonths);
+  const incomeSummaryQuery = usePeriodIncomeSummary(selectedMonth, periodMonths);
+  const categoryQuery = useSpendingByCategory(selectedMonth, periodMonths);
+  const evolutionQuery = useMonthlyEvolution(selectedMonth, Math.max(6, periodMonths));
   const pendingBillsQuery = useBills({ month: selectedMonth, status: "pending" });
 
   const monthLabel = formatMonthYearPT(selectedMonth);
+  const activePeriodLabel =
+    periodOptions.find((item) => item.months_count === periodMonths)?.label ??
+    (periodMonths === 1 ? "Mês atual" : `${periodMonths} meses`);
   const summary = summaryQuery.data;
   const pendingBills = pendingBillsQuery.data ?? [];
 
   const isMonthEmpty =
+    periodMonths === 1 &&
     !summaryQuery.isLoading &&
     !summaryQuery.isError &&
     !pendingBillsQuery.isLoading &&
@@ -43,18 +59,47 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
-          <p className="text-sm text-muted-foreground">
-            Resumo financeiro do mês de referência.
-          </p>
+        <div className="flex items-center gap-3">
+          <BrandLogo size={36} />
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
+            <p className="text-sm text-muted-foreground">
+              {periodMonths === 1
+                ? "Resumo financeiro do mês de referência."
+                : `Resumo financeiro consolidado (${activePeriodLabel}).`}
+            </p>
+          </div>
         </div>
 
-        <MonthNavigator
-          month={selectedMonth}
-          currentMonth={currentMonth}
-          onChange={setSelectedMonth}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="group"
+            aria-label="Filtro de período da Home"
+            className="inline-flex flex-wrap items-center gap-1 rounded-lg border bg-card p-1"
+          >
+            {periodOptions.map((option) => {
+              const isSelected = option.months_count === periodMonths;
+              return (
+                <Button
+                  key={option.id}
+                  type="button"
+                  size="sm"
+                  variant={isSelected ? "default" : "ghost"}
+                  aria-pressed={isSelected}
+                  onClick={() => setPeriodMonths(option.months_count)}
+                >
+                  {option.label}
+                </Button>
+              );
+            })}
+          </div>
+
+          <MonthNavigator
+            month={selectedMonth}
+            currentMonth={currentMonth}
+            onChange={setSelectedMonth}
+          />
+        </div>
       </div>
 
       {summaryQuery.isError && (
@@ -68,7 +113,16 @@ export function DashboardPage() {
       )}
 
       {summaryQuery.isLoading ? (
-        <p className="text-sm text-muted-foreground">Carregando resumo do mês...</p>
+        <section
+          aria-label="Carregando resumo do mês"
+          className="grid gap-4 sm:grid-cols-3"
+        >
+          <CardSkeleton label="Carregando resumo do mês..." />
+          <CardSkeleton label="Carregando total pendente..." />
+          <CardSkeleton label="Carregando atrasados..." />
+          <CardSkeleton label="Carregando total de rendas..." />
+          <CardSkeleton label="Carregando saldo..." />
+        </section>
       ) : (
         <section
           aria-label="Resumo do mês"

@@ -270,9 +270,10 @@ describe("DashboardPage (T-13, T-14 & T-15 / US-1)", () => {
     renderDashboard();
 
     expect(await screen.findByText(/^R\$\s*500,00$/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /mês atual/i })).not.toBeInTheDocument();
+    const monthNav = screen.getByRole("navigation", { name: /navegação de mês/i });
+    expect(within(monthNav).queryByRole("button", { name: /mês atual/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /mês anterior/i }));
+    await user.click(within(monthNav).getByRole("button", { name: /mês anterior/i }));
 
     expect(screen.getByText(formatMonthYearPT(prevMonth))).toBeInTheDocument();
     expect(await screen.findByText(/^R\$\s*1\.500,00$/)).toBeInTheDocument();
@@ -289,11 +290,10 @@ describe("DashboardPage (T-13, T-14 & T-15 / US-1)", () => {
       prevRange.to,
     );
 
-    const monthNav = screen.getByRole("navigation", { name: /navegação de mês/i });
     const navButtons = within(monthNav).getAllByRole("button");
     expect(navButtons[0]).toHaveTextContent(/mês atual/i);
 
-    await user.click(screen.getByRole("button", { name: /mês atual/i }));
+    await user.click(within(monthNav).getByRole("button", { name: /mês atual/i }));
     await waitFor(() => {
       expect(screen.getByText(formatMonthYearPT(currentMonth))).toBeInTheDocument();
     });

@@ -112,3 +112,51 @@ export async function getMonthlyEvolution(
     paid_total_cents: Number(row.paid_total_cents),
   }));
 }
+
+export async function getPeriodSummary(from: string, to: string): Promise<MonthlySummary> {
+  const { data, error } = await getSupabase().rpc("period_summary", {
+    p_from: from,
+    p_to: to,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = (data ?? []) as Array<{
+    paid_total_cents: number | string;
+    pending_total_cents: number | string;
+    overdue_count: number | string;
+  }>;
+  const row = rows[0];
+
+  return {
+    month: from,
+    paid_total_cents: Number(row?.paid_total_cents ?? 0),
+    pending_total_cents: Number(row?.pending_total_cents ?? 0),
+    overdue_count: Number(row?.overdue_count ?? 0),
+  };
+}
+
+export async function getPeriodIncomeSummary(
+  from: string,
+  to: string,
+): Promise<{ month: string; total_income_cents: number }> {
+  const { data, error } = await getSupabase().rpc("period_income_summary", {
+    p_from: from,
+    p_to: to,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { total_income_cents: number | string }
+    | undefined;
+
+  return {
+    month: from,
+    total_income_cents: Number(row?.total_income_cents ?? 0),
+  };
+}
