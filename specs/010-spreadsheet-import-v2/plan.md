@@ -11,6 +11,7 @@ Deriva de `spec.md` e `specs/constitution.md`.
 | Datas `dd/mm/yyyy` | Tratar datas seriais numéricas do Excel, objetos `Date`, `dd/mm/yyyy`, `d/m/yyyy` e ISO `yyyy-mm-dd`, exibindo sempre `dd/mm/yyyy` na tabela e convertendo para ISO `YYYY-MM-DD` no payload Zod. | Evita falhas comuns de planilhas Excel em pt-BR. |
 | Modelo CSV | `generateBillsCsvTemplate(categories)` gera cabeçalho com `mes_referencia` + linhas comentadas (`#`) listando as opções válidas de `tipo_pagamento`, `status` e as `categoria`s do usuário + linha de exemplo. | Autoexplicativo para o usuário e ignorado automaticamente pelo parser na reimportação. |
 | Modal de importação | Renderizar `CsvImportDialog` usando o componente `Dialog` (`src/components/ui/dialog.tsx`) com largura ampliada e `Table` responsiva com scroll. | Mantém a página principal limpa e dá espaço confortável para inspecionar colunas e erros. |
+| Bulk insert homogêneo e confirmado | Padronizar `store_id` e `bank_id` como `string \| null` em todas as linhas válidas e encadear `.select("id")` no `.insert(validRows)`. | Evita divergência de chaves em inserções em lote no PostgREST e garante que a contagem exibida ao usuário reflita exatamente os registros persistidos. |
 
 ## 2. Modelo de dados
 

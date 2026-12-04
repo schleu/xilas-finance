@@ -1,6 +1,11 @@
 import * as XLSX from "xlsx";
 import type { Bank } from "@/features/banks/api/banksApi";
 import {
+  buildBillDuplicateKey,
+  normalizeBillText,
+  type DuplicateBillCandidate,
+} from "@/features/bills/lib/duplicateBill";
+import {
   BILL_STATUS_LABELS,
   PAYMENT_TYPE_LABELS,
   billSchema,
@@ -317,7 +322,12 @@ export async function readSpreadsheetFile(file: File): Promise<unknown[][]> {
 
 export function parseAndValidateBillsMatrix(
   matrix: unknown[][],
-  deps: { categories: Category[]; stores?: Store[]; banks?: Bank[] },
+  deps: {
+    categories: Category[];
+    stores?: Store[];
+    banks?: Bank[];
+    existingBills?: DuplicateBillCandidate[];
+  },
 ): CsvParseResult<BillInput> {
   if (matrix.length < 2) {
     return {
@@ -333,6 +343,10 @@ export function parseAndValidateBillsMatrix(
   const rows: SpreadsheetPreviewRow<BillInput>[] = [];
   const validRows: BillInput[] = [];
   const invalidRows: CsvInvalidRow[] = [];
+  const existingKeys = new Set<string>(
+    (deps.existingBills ?? []).map((b) => buildBillDuplicateKey(b)),
+  );
+  const seenFileKeys = new Set<string>();
 
   for (let idx = 0; idx < dataRows.length; idx += 1) {
     const rawCols = dataRows[idx] ?? [];
@@ -356,16 +370,22 @@ export function parseAndValidateBillsMatrix(
     const rawBank = get("banco");
 
     const matchedCategory = deps.categories.find(
-      (c) => c.name.trim().toLowerCase() === rawCategory.toLowerCase(),
+      (c) => normalizeBillText(c.name) === normalizeBillText(rawCategory),
     );
     const matchedStore = deps.stores?.find(
-      (s) => s.name.trim().toLowerCase() === rawCompany.toLowerCase(),
+      (s) => normalizeBillText(s.name) === normalizeBillText(rawCompany),
     );
-    const matchedBank = deps.banks?.find(
-      (b) => b.name.trim().toLowerCase() === rawBank.toLowerCase(),
-    );
-
+    const normalizedRawBank = normalizeBillText(rawBank);
+    const matchedBanks = normalizedRawBank
+      ? (deps.banks ?? []).filter((b) => normalizeBillText(b.name) === normalizedRawBank)
+      : [];
     const paymentType = mapPaymentType(rawPaymentType);
+    const matchedBank =
+      paymentType === "debit"
+        ? (matchedBanks.find((b) => b.has_debit_account && b.agency && b.account_number) ??
+          matchedBanks.find((b) => b.agency && b.account_number) ??
+          matchedBanks[0])
+        : matchedBanks[0];
     const status = mapBillStatus(rawStatus);
     const amountCents = parseBRLToCents(rawAmount);
 
@@ -394,8 +414,8 @@ export function parseAndValidateBillsMatrix(
       reference_month: refMonthNormalized.iso || null,
       status: status || "pending",
       paid_at: status === "paid" ? dueNormalized.iso || null : null,
-      ...(matchedStore ? { store_id: matchedStore.id } : {}),
-      ...(matchedBank ? { bank_id: matchedBank.id } : {}),
+      store_id: matchedStore?.id ?? null,
+      bank_id: matchedBank?.id ?? null,
     };
 
     const parsed = billSchema.safeParse(candidate);
@@ -464,6 +484,17 @@ export function parseAndValidateBillsMatrix(
       }
     }
 
+    if (parsed.success && rowErrors.length === 0) {
+      const dupKey = buildBillDuplicateKey(parsed.data);
+      if (existingKeys.has(dupKey)) {
+        addFieldError("descricao", "Despesa duplicada: já existe um lançamento igual cadastrado.");
+      } else if (seenFileKeys.has(dupKey)) {
+        addFieldError("descricao", "Despesa duplicada neste arquivo.");
+      } else {
+        seenFileKeys.add(dupKey);
+      }
+    }
+
     const lineNumber = idx + 2;
     const isValid = rowErrors.length === 0 && parsed.success;
 
@@ -492,7 +523,12 @@ export function parseAndValidateBillsMatrix(
 
 export function parseAndValidateBillsCsv(
   text: string,
-  deps: { categories: Category[]; stores?: Store[]; banks?: Bank[] },
+  deps: {
+    categories: Category[];
+    stores?: Store[];
+    banks?: Bank[];
+    existingBills?: DuplicateBillCandidate[];
+  },
 ): CsvParseResult<BillInput> {
   return parseAndValidateBillsMatrix(csvTextToMatrix(text), deps);
 }

@@ -148,4 +148,54 @@ describe("csvParser & spreadsheet import v2 (006 & 010)", () => {
     expect(res.rows[0]?.fieldErrors.categoria).toMatch(/não encontrada/i);
     expect(res.rows[0]?.fieldErrors.valor).toMatch(/inválido/i);
   });
+
+  it("rejeita despesas duplicadas contra existentes e intra-arquivo, e preenche agência/conta no débito com normalização de acentos (Spec 014 / US-4)", () => {
+    const csv = [
+      "descricao;empresa;categoria;valor;vencimento;tipo_pagamento;status;banco",
+      "Luz;Enel;Fixa;150,00;10/12/2026;debito;pendente;Itau",
+      "Luz;Enel;Fixa;150,00;10/12/2026;debito;pendente;Itau",
+      "Água;Cagece;Fixa;80,00;15/12/2026;pix;pendente;",
+    ].join("\n");
+
+    const res = parseAndValidateBillsCsv(csv, {
+      categories,
+      banks: [
+        {
+          id: "55555555-5555-4555-8555-555555555555",
+          user_id: "u1",
+          name: "Itaú",
+          has_debit_account: true,
+          agency: "1234",
+          account_number: "98765-0",
+          has_credit_card: false,
+          credit_card_label: null,
+          credit_card_due_day: null,
+          created_at: "2026-11-28T00:00:00Z",
+          updated_at: "2026-11-28T00:00:00Z",
+        },
+      ],
+      existingBills: [
+        {
+          id: "b-existing",
+          description: "agua",
+          amount_cents: 8000,
+          due_date: "2026-12-15",
+          reference_month: "2026-12-01",
+        },
+      ],
+    });
+
+    expect(res.validRows).toHaveLength(1);
+    expect(res.validRows[0]).toMatchObject({
+      description: "Luz",
+      bank_id: "55555555-5555-4555-8555-555555555555",
+      bank: "Itaú",
+      agency: "1234",
+      account_number: "98765-0",
+    });
+    expect(res.rows[1]?.isValid).toBe(false);
+    expect(res.rows[1]?.fieldErrors.descricao).toMatch(/duplicada neste arquivo/i);
+    expect(res.rows[2]?.isValid).toBe(false);
+    expect(res.rows[2]?.fieldErrors.descricao).toMatch(/já existe um lançamento igual/i);
+  });
 });

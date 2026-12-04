@@ -1,6 +1,6 @@
 # Spec 010 — Importação Aprimorada de Planilhas (CSV, XLS e XLSX)
 
-**Status:** implementada · **Versão:** 0.2 · **Foco:** o quê e por quê (sem decisões de implementação)
+**Status:** implementada · **Versão:** 0.3 · **Foco:** o quê e por quê (sem decisões de implementação)
 
 ## Objetivo
 
@@ -36,6 +36,7 @@ Como usuário, quero enviar arquivos `.csv`, `.xls` ou `.xlsx` e revisar todos o
 - [ ] Os dados lidos são exibidos em uma tabela com colunas definidas (tanto linhas válidas quanto inválidas).
 - [ ] Erros de validação são sinalizados diretamente dentro da tabela (destaque visual na linha/célula e mensagem clara do motivo do erro — por exemplo, `debito` sem banco cadastrado com agência/conta).
 - [ ] O fluxo de importação abre em um modal, permitindo importar as linhas válidas ou fechar/cancelar.
+- [ ] A importação em lote envia todas as linhas válidas com chaves homogêneas e exibe a contagem efetivamente confirmada pelo servidor (alertando em caso de divergência).
 - [ ] O arquivo de referência `file_example/modelo-despesas.csv` é usado como caso de teste automatizado cobrindo higienização de valores (`100`, `R$ 21,22`, ` 50,24`, `R$169.27`, `188.56`, `240,76`), status (`paga`, `Pago`, `pendente`) e sinalização de erro nas linhas de débito sem banco.
 
 ## US-2 — Modelo CSV enriquecido com opções válidas
@@ -55,3 +56,4 @@ Como usuário, quero baixar um modelo CSV de despesas que já indique as opçõe
 
 - 0.1 — Rascunho inicial separado da proposta unificada.
 - 0.2 — Incorporadas regras concretas de higienização baseadas em `file_example/modelo-despesas.csv` (espaço não separável `\u00A0`, `R$` sem espaço, ponto decimal em centavos como `R$169.27`/`188.56`, inteiros como `100`, status `paga`/`Pago`, e erro explícito em débito sem banco).
+- 0.3 — Registrada garantia de payload homogêneo no bulk insert (`store_id`/`bank_id` sempre presentes como `string | null`) e confirmação da quantidade gravada via `.select("id")`.

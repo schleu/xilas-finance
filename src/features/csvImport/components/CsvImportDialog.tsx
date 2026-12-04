@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/table";
 import type { Bank } from "@/features/banks/api/banksApi";
 import { BILLS_QUERY_KEY } from "@/features/bills/hooks/useBills";
+import type { DuplicateBillCandidate } from "@/features/bills/lib/duplicateBill";
 import type { BillInput } from "@/features/bills/schemas/billSchema";
 import type { Category } from "@/features/categories/api/categoriesApi";
 import {
@@ -46,6 +47,7 @@ type Props =
       categories: Category[];
       stores?: Store[];
       banks?: Bank[];
+      existingBills?: DuplicateBillCandidate[];
       onClose: () => void;
     }
   | {
@@ -123,6 +125,7 @@ export function CsvImportDialog(props: Props) {
           categories: props.categories,
           stores: props.stores,
           banks: props.banks,
+          existingBills: props.existingBills,
         });
         setPreviewRows(result.rows);
         setValidRows(result.validRows);
@@ -155,15 +158,22 @@ export function CsvImportDialog(props: Props) {
     setImportError(null);
     try {
       const table = isBills ? "bills" : "incomes";
-      const { error } = await getSupabase().from(table).insert(validRows);
+      const { data, error } = await getSupabase().from(table).insert(validRows).select("id");
       if (error) {
         throw new Error(error.message);
       }
+      const insertedCount = Array.isArray(data) ? data.length : validRows.length;
       void queryClient.invalidateQueries({
         queryKey: isBills ? BILLS_QUERY_KEY : INCOMES_QUERY_KEY,
       });
       void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY });
-      setStatusMessage(`${validRows.length} registro(s) importado(s) com sucesso.`);
+      if (insertedCount !== validRows.length) {
+        setImportError(
+          `Foram enviados ${validRows.length} registro(s), mas apenas ${insertedCount} foram confirmados pelo servidor.`,
+        );
+      } else {
+        setStatusMessage(`${insertedCount} registro(s) importado(s) com sucesso.`);
+      }
       setValidRows([]);
       setPreviewRows([]);
       setHasParsed(false);

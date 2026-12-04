@@ -10,3 +10,4 @@ Formato obrigatório: `- [ ] **T-NN Título.** Descrição. *Dep:* T-XX. *Pronto
 ## Fase 2 — Modal com tabela de pré-visualização
 
 - [x] **T-02 Refatorar `CsvImportDialog` em modal com tabela higienizada e destaque de erros.** Exibir importação em `Dialog` modal aceitando `.csv/.xls/.xlsx`, renderizando todas as linhas higienizadas em tabela com colunas e sinalização visual dos erros diretamente nas linhas/células. *Dep:* T-01. *Pronto:* critérios das US-1 e US-2 verificados em testes de componente e `npm run check` verde.
+- [x] **T-03 Garantir payload homogêneo e contagem confirmada no bulk insert.** Sempre enviar `store_id` e `bank_id` (`string | null`) em todas as linhas válidas e confirmar a quantidade persistida via `.select("id")` em `CsvImportDialog.tsx`, com teste em `CsvImportDialog.test.tsx`. *Dep:* T-02. *Pronto:* teste de componente comprova envio dos 8 registros com chaves idênticas e `npm run check` verde.

@@ -1,0 +1,9 @@
+descricao;empresa;categoria;valor;vencimento;tipo_pagamento;status;banco
+Internet fibra;Vivo;Fixa;100;26/11/2026;pix;paga;
+Internet fibra;Vivo;Variável;40;26/10/2026;pix;paga;
+Gás encanado;Ultragaz;Variável;R$ 21,22;10/12/2026;debito;Pago;Banco do brasil
+Gás encanado;Ultragaz;Variável; 50,24;10/01/2027;debito;pendente;Banco do brasil
+Água;Cacege;Variável;R$169.27;07/12/2026;debito;pendente;Banco do brasil
+Água;Cacege;Variável;R$234.83;31/10/2026;debito;pendente;Banco do brasil
+Luz;Enel;Variável;188.56;01/12/2026;debito;pendente;Banco do brasil
+Luz;Enel;Variável;240,76;01/12/2026;debito;pendente;Banco do brasil
