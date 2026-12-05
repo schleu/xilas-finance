@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
+  buildSefazCeApiRequest,
   NfeParseError,
   parseSefazHtml,
   validateAndDetectSefazUrl,
@@ -86,19 +87,62 @@ export function createNfeParseHandler(deps?: {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10_000);
       try {
-        const response = await fetchFn(url.toString(), {
-          method: "GET",
-          headers: { "User-Agent": "XilasFinance/1.0" },
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new NfeParseError(
-            "FETCH_FAILED",
-            "Não foi possível consultar a página da SEFAZ no momento.",
-            502,
-          );
+        const sefazCeApi = uf === "CE" ? buildSefazCeApiRequest(url) : null;
+        let html: string;
+
+        if (sefazCeApi) {
+          const response = await fetchFn(sefazCeApi.endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json;charset=UTF-8",
+              Accept: "application/json, text/plain, */*",
+              "User-Agent": "XilasFinance/1.0",
+            },
+            body: JSON.stringify(sefazCeApi.body),
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            throw new NfeParseError(
+              "FETCH_FAILED",
+              "Não foi possível consultar a página da SEFAZ no momento.",
+              502,
+            );
+          }
+          const payload = (await response.json()) as {
+            xml?: unknown;
+            erro?: unknown;
+          };
+          if (typeof payload.xml === "string" && payload.xml.trim().length > 0) {
+            html = payload.xml.slice(0, 500_000);
+          } else if (typeof payload.erro === "string" && payload.erro.trim().length > 0) {
+            throw new NfeParseError(
+              "UNSUPPORTED_FORMAT",
+              "A SEFAZ-CE não retornou os itens para esta NFC-e. Verifique o link ou cadastre manualmente.",
+              422,
+            );
+          } else {
+            throw new NfeParseError(
+              "UNSUPPORTED_FORMAT",
+              "Não foi possível reconhecer os itens nesta página da SEFAZ. Você pode cadastrar manualmente.",
+              422,
+            );
+          }
+        } else {
+          const response = await fetchFn(url.toString(), {
+            method: "GET",
+            headers: { "User-Agent": "XilasFinance/1.0" },
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            throw new NfeParseError(
+              "FETCH_FAILED",
+              "Não foi possível consultar a página da SEFAZ no momento.",
+              502,
+            );
+          }
+          html = (await response.text()).slice(0, 500_000);
         }
-        const html = (await response.text()).slice(0, 500_000);
+
         const result = parseSefazHtml(html, uf);
         res.status(200).json(result);
       } finally {

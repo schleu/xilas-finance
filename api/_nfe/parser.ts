@@ -21,6 +21,11 @@ export interface ParsedNfeResult {
   items: ParsedNfeItem[];
 }
 
+export interface SefazCeApiRequest {
+  endpoint: string;
+  body: Record<string, string>;
+}
+
 export class NfeParseError extends Error {
   readonly code: "INVALID_URL" | "CAPTCHA_REQUIRED" | "FETCH_FAILED" | "UNSUPPORTED_FORMAT";
   readonly statusCode: number;
@@ -67,6 +72,97 @@ export function validateAndDetectSefazUrl(rawUrl: string): { url: URL; uf: "CE" 
   );
 }
 
+const SEFAZ_CE_QR_HOSTS = new Set(["nfce.sefaz.ce.gov.br", "nfceh.sefaz.ce.gov.br"]);
+
+export function buildSefazCeApiRequest(url: URL): SefazCeApiRequest | null {
+  const host = url.hostname.toLowerCase();
+  if (!SEFAZ_CE_QR_HOSTS.has(host)) return null;
+
+  const protocol = url.protocol === "https:" ? "https:" : "http:";
+  const rawP = url.searchParams.get("p");
+
+  if (rawP) {
+    const parts = rawP
+      .replace(/%7C/gi, "|")
+      .trim()
+      .split("|")
+      .map((part) => part.trim());
+
+    const [chaveAcesso, versaoQrcode, tipoAmbiente] = parts;
+    if (!chaveAcesso || !versaoQrcode || !tipoAmbiente) return null;
+
+    const apiHost = tipoAmbiente === "2" ? "nfceh.sefaz.ce.gov.br" : "nfce.sefaz.ce.gov.br";
+
+    if (versaoQrcode === "3") {
+      return {
+        endpoint: `${protocol}//${apiHost}/nfce/api/notasFiscal/qrcodev3/`,
+        body: {
+          chave_acesso: chaveAcesso,
+          versao_qrcode: versaoQrcode,
+          tipo_ambiente: tipoAmbiente,
+        },
+      };
+    }
+
+    if (versaoQrcode === "2") {
+      const isOfflineContingency = chaveAcesso.substring(34, 35) === "9";
+      if (isOfflineContingency && parts.length >= 8) {
+        return {
+          endpoint: `${protocol}//${apiHost}/nfce/api/notasFiscal/qrcodev2/`,
+          body: {
+            chave_acesso: chaveAcesso,
+            versao_qrcode: versaoQrcode,
+            tipo_ambiente: tipoAmbiente,
+            dia_data_emissao: parts[3]!,
+            valor_total_nfce: parts[4]!,
+            digVal: parts[5]!,
+            identificador_csc: parts[6]!,
+            codigo_hash: parts[7]!,
+          },
+        };
+      }
+      if (!isOfflineContingency && parts.length >= 5) {
+        return {
+          endpoint: `${protocol}//${apiHost}/nfce/api/notasFiscal/qrcodev2/`,
+          body: {
+            chave_acesso: chaveAcesso,
+            versao_qrcode: versaoQrcode,
+            tipo_ambiente: tipoAmbiente,
+            identificador_csc: parts[3]!,
+            codigo_hash: parts[4]!,
+          },
+        };
+      }
+    }
+
+    return null;
+  }
+
+  const nVersao = url.searchParams.get("nVersao");
+  const chNFe = url.searchParams.get("chNFe");
+  if (nVersao === "100" && chNFe) {
+    const tpAmb = url.searchParams.get("tpAmb") ?? "1";
+    const apiHost = tpAmb === "2" ? "nfceh.sefaz.ce.gov.br" : "nfce.sefaz.ce.gov.br";
+    return {
+      endpoint: `${protocol}//${apiHost}/nfce/api/notasFiscal/qrcode/`,
+      body: {
+        chNFe,
+        nVersao,
+        tpAmb,
+        cDest: url.searchParams.get("cDest") ?? "",
+        dhEmi: url.searchParams.get("dhEmi") ?? "",
+        vNF: url.searchParams.get("vNF") ?? "",
+        vICMS: url.searchParams.get("vICMS") ?? "",
+        digVal: url.searchParams.get("digVal") ?? "",
+        cIdToken: url.searchParams.get("cIdToken") ?? "",
+        cHashQRCode: url.searchParams.get("cHashQRCode") ?? "",
+      },
+    };
+  }
+
+  return null;
+}
+
 function stripTags(html: string): string {
   return html
     .replace(/<[^>]+>/g, " ")
@@ -79,10 +175,12 @@ function stripTags(html: string): string {
 function parseBrDecimalToCents(raw: string): number | null {
   const cleaned = raw.replace(/R\$/gi, "").replace(/\s+/g, "").trim();
   if (!cleaned) return null;
-  const match = /^(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d{1,2}))?$/.exec(cleaned);
+  const match = /^(\d{1,3}(?:\.\d{3})*|\d+)(?:,(\d+))?$/.exec(cleaned);
   if (!match) return null;
   const intPart = Number(match[1]!.replace(/\./g, ""));
-  const decPart = Number((match[2] ?? "00").padEnd(2, "0").slice(0, 2));
+  const rawDec = match[2] ?? "00";
+  const decPart =
+    rawDec.length <= 2 ? Number(rawDec.padEnd(2, "0")) : Math.round(Number(`0.${rawDec}`) * 100);
   const total = intPart * 100 + decPart;
   return Number.isSafeInteger(total) && total > 0 ? total : null;
 }
