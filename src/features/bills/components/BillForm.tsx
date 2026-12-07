@@ -1,16 +1,12 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MoneyInput } from "@/components/ui/money-input";
 import type { Bank } from "@/features/banks/api/banksApi";
 import type { Bill, RecurringEditScope } from "@/features/bills/api/billsApi";
-import {
-  CardInvoiceEntriesSection,
-  draftPurchaseEntriesToInputs,
-  type DraftPurchaseEntry,
-} from "@/features/bills/components/CardInvoiceEntriesSection";
 import { StoreAutocomplete } from "@/features/bills/components/StoreAutocomplete";
 import {
   SupermarketItemsSection,
@@ -26,7 +22,6 @@ import { renderPresetIcon } from "@/features/bills/lib/presetIcons";
 import {
   isSupermarketExpense,
   type BillItemInput,
-  type BillPurchaseEntryInput,
   type SupermarketPaymentMethod,
 } from "@/features/bills/schemas/billItemSchema";
 import {
@@ -40,12 +35,10 @@ import {
   PAYMENT_TYPE_LABELS,
   billSchema,
   currentMonthFortaleza,
-  isCardInvoicePaymentType,
   maskBankCode,
   todayIsoFortaleza,
   type BillInput,
   type BillStatus,
-  type CardInvoicePaymentType,
   type PaymentType,
 } from "@/features/bills/schemas/billSchema";
 import type { Category } from "@/features/categories/api/categoriesApi";
@@ -53,23 +46,11 @@ import type { Store } from "@/features/stores/api/storesApi";
 import { clampDueDate } from "@/lib/dates";
 import { centsToBRInput, normalizeDecimalInput, parseBRLToCents } from "@/lib/money";
 
-export type TargetInvoiceOption =
-  | { mode: "existing"; invoiceId: string }
-  | { mode: "auto_create"; paymentType: CardInvoicePaymentType };
-
 export type BillFormSubmitMeta = {
   recurring?: boolean;
   editScope?: RecurringEditScope;
   items?: BillItemInput[];
-  purchaseEntries?: BillPurchaseEntryInput[];
-  targetInvoice?: TargetInvoiceOption;
 };
-
-export interface CardInvoiceSummary {
-  id: string;
-  description: string;
-  payment_type: CardInvoicePaymentType;
-}
 
 export type BillFormDraft = {
   description?: string;
@@ -89,7 +70,6 @@ type Props = {
   stores?: Store[];
   banks?: Bank[];
   presets?: ReadonlyArray<BillPresetItem>;
-  cardInvoices?: ReadonlyArray<CardInvoiceSummary>;
   initialBill?: Bill;
   initialDraft?: BillFormDraft;
   existingBills?: DuplicateBillCandidate[];
@@ -105,7 +85,6 @@ export function BillForm({
   stores = [],
   banks = [],
   presets,
-  cardInvoices = [],
   initialBill,
   initialDraft,
   existingBills = [],
@@ -154,10 +133,6 @@ export function BillForm({
   );
   const [nfeUrl, setNfeUrl] = useState(initialBill?.nfe_url ?? initialDraft?.nfe_url ?? "");
   const [subItems, setSubItems] = useState<DraftSubItem[]>(initialDraft?.items ?? []);
-  const [purchaseEntries, setPurchaseEntries] = useState<DraftPurchaseEntry[]>([]);
-  const [targetInvoiceValue, setTargetInvoiceValue] = useState<string>(
-    cardInvoices[0]?.id ?? "__auto_food_voucher__",
-  );
   const [showMoreOptions, setShowMoreOptions] = useState<boolean>(
     Boolean(
       initialBill ||
@@ -178,8 +153,6 @@ export function BillForm({
     company,
     storeSubtype: matchedSelectedStore?.store_subtype,
   });
-  const isCardInvoice = isCardInvoicePaymentType(paymentType);
-  const requiresSupermarketInvoiceLink = !initialBill && isSupermarket && !isCardInvoice;
   const debitBanks = banks.filter((b) => b.has_debit_account);
   const creditBanks = banks.filter((b) => b.has_credit_card);
 
@@ -270,17 +243,9 @@ export function BillForm({
       return;
     }
 
-    if (requiresSupermarketInvoiceLink && !targetInvoiceValue) {
-      setErrors({
-        target_invoice:
-          "Compras de supermercado, mercado ou padaria devem estar vinculadas a uma fatura de cartão (Crédito ou Alimentação Alelo).",
-      });
-      return;
-    }
-
     setErrors({});
 
-    if (existingBills.length > 0 && !requiresSupermarketInvoiceLink) {
+    if (existingBills.length > 0) {
       const duplicate = findDuplicateBill(result.data, existingBills, initialBill?.id);
       if (duplicate) {
         setSubmitError(
@@ -291,23 +256,11 @@ export function BillForm({
     }
 
     const parsedItems = isSupermarket ? draftSubItemsToInputs(subItems) : [];
-    const parsedPurchaseEntries = isCardInvoice
-      ? draftPurchaseEntriesToInputs(purchaseEntries)
-      : [];
-    const targetInvoice: TargetInvoiceOption | undefined = requiresSupermarketInvoiceLink
-      ? targetInvoiceValue === "__auto_food_voucher__"
-        ? { mode: "auto_create", paymentType: "food_voucher" }
-        : targetInvoiceValue === "__auto_credit__"
-          ? { mode: "auto_create", paymentType: "credit" }
-          : { mode: "existing", invoiceId: targetInvoiceValue }
-      : undefined;
 
     const meta: BillFormSubmitMeta = {};
     if (isEditingRecurring) meta.editScope = editScope;
     else if (!initialBill && recurring) meta.recurring = true;
     if (parsedItems.length > 0) meta.items = parsedItems;
-    if (parsedPurchaseEntries.length > 0) meta.purchaseEntries = parsedPurchaseEntries;
-    if (targetInvoice) meta.targetInvoice = targetInvoice;
 
     try {
       if (Object.keys(meta).length > 0) {
@@ -322,8 +275,7 @@ export function BillForm({
 
   const activePresets = presets && presets.length > 0 ? presets : DEFAULT_BILL_PRESETS;
 
-  const applyPreset = (preset: BillPresetItem) => {
-    // Reset complete form state before applying preset (Spec 018 / US-1)
+  const resetAllFields = () => {
     setDescription("");
     setCompany("");
     setStoreId("");
@@ -343,6 +295,11 @@ export function BillForm({
     setSubItems([]);
     setErrors({});
     setSubmitError(null);
+  };
+
+  const applyPreset = (preset: BillPresetItem) => {
+    // Reset complete form state before applying preset (Spec 018 / US-1)
+    resetAllFields();
 
     // Apply preset fields
     setDescription(preset.description);
@@ -388,8 +345,8 @@ export function BillForm({
     <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-4" noValidate>
       {!initialBill && (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">Modelos pré-definidos</p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Despesas pré-definidas">
+          <p className="text-xs font-medium text-muted-foreground">Modelos</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Modelos">
             {activePresets.map((preset) => (
               <IconTooltipButton
                 key={preset.id}
@@ -438,13 +395,11 @@ export function BillForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="bill-amount">Valor (R$) *</Label>
-          <Input
+          <MoneyInput
             id="bill-amount"
-            inputMode="decimal"
             value={amountText}
             aria-invalid={Boolean(errors.amount_cents)}
-            onChange={(e) => setAmountText(e.target.value)}
-            onBlur={() => setAmountText((prev) => normalizeDecimalInput(prev))}
+            onValueChange={(formatted) => setAmountText(formatted)}
             placeholder="0,00"
           />
           {errors.amount_cents && (
@@ -579,49 +534,6 @@ export function BillForm({
             </div>
           )}
         </div>
-      )}
-
-      {requiresSupermarketInvoiceLink && (
-        <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-4">
-          <Label htmlFor="bill-target-invoice">
-            Fatura de cartão vinculada (*supermercado) *
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            Compras de supermercado, mercado ou padaria devem pertencer a uma fatura de Cartão de
-            Crédito ou Alimentação (Alelo).
-          </p>
-          <select
-            id="bill-target-invoice"
-            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-            value={targetInvoiceValue}
-            aria-invalid={Boolean(errors.target_invoice)}
-            onChange={(e) => setTargetInvoiceValue(e.target.value)}
-          >
-            <option value="">Selecione uma fatura...</option>
-            {cardInvoices.map((inv) => (
-              <option key={inv.id} value={inv.id}>
-                {inv.description} ({PAYMENT_TYPE_LABELS[inv.payment_type]})
-              </option>
-            ))}
-            <option value="__auto_food_voucher__">
-              + Criar fatura Alimentação (Alelo) automaticamente
-            </option>
-            <option value="__auto_credit__">
-              + Criar fatura Cartão de Crédito automaticamente
-            </option>
-          </select>
-          {errors.target_invoice && (
-            <p className="text-sm text-destructive">{errors.target_invoice}</p>
-          )}
-        </div>
-      )}
-
-      {isCardInvoice && (
-        <CardInvoiceEntriesSection
-          entries={purchaseEntries}
-          onEntriesChange={setPurchaseEntries}
-          onApplySumToInvoiceTotal={(sumCents) => setAmountText(centsToBRInput(sumCents))}
-        />
       )}
 
       {paymentType === "credit" && creditBanks.length > 0 && (
@@ -765,15 +677,25 @@ export function BillForm({
         </p>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2">
-        {onCancel && (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancelar
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          {!initialBill && (
+            <Button type="button" variant="ghost" size="sm" onClick={resetAllFields}>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Limpar formulário
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Cancelar
+            </Button>
+          )}
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "Salvando..." : "Salvar despesa"}
           </Button>
-        )}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Salvando..." : "Salvar despesa"}
-        </Button>
+        </div>
       </div>
     </form>
   );

@@ -7,6 +7,25 @@ export function formatBRL(cents: number): string {
   return brl.format(cents / 100);
 }
 
+export const MAX_MONEY_DIGITS = 11;
+
+/** Formata centavos inteiros não-negativos com separador de milhar e vírgula (ex.: 123456 -> "1.234,56"). */
+export function formatCentsForInput(cents: number): string {
+  if (!Number.isInteger(cents) || cents < 0) {
+    throw new Error("formatCentsForInput espera centavos inteiros não-negativos");
+  }
+  const intStr = String(Math.trunc(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const decStr = String(cents % 100).padStart(2, "0");
+  return `${intStr},${decStr}`;
+}
+
+/** Extrai apenas dígitos de uma entrada e retorna o valor inteiro em centavos (preenche centavos -> reais). */
+export function parseDigitsToCents(raw: string): number {
+  const digits = raw.replace(/\D/g, "").slice(0, MAX_MONEY_DIGITS);
+  if (!digits) return 0;
+  return Number.parseInt(digits, 10);
+}
+
 /** Formata centavos inteiros para exibição editável em pt-BR (ex.: 12050 -> "120,50"). */
 export function centsToBRInput(cents: number): string {
   if (!Number.isInteger(cents)) throw new Error("centsToBRInput espera centavos inteiros");

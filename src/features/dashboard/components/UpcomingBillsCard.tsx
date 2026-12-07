@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BillWithCategory } from "@/features/bills/api/billsApi";
 import { useMarkBillAsPaid } from "@/features/bills/hooks/useBills";
-import { isBillOverdue } from "@/features/bills/schemas/billSchema";
+import { isBillOverdue, PAYMENT_TYPE_LABELS } from "@/features/bills/schemas/billSchema";
 import { formatDateBR } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 
@@ -104,8 +104,11 @@ export function UpcomingBillsCard({
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {bill.category_name}
-                      {bill.company ? ` · ${bill.company}` : ""} · Vence em{" "}
-                      {formatDateBR(bill.due_date)}
+                      {bill.company ? ` · ${bill.company}` : ""} ·{" "}
+                      <span className="font-medium text-foreground">
+                        {PAYMENT_TYPE_LABELS[bill.payment_type]}
+                      </span>{" "}
+                      · Vence em {formatDateBR(bill.due_date)}
                     </p>
                   </div>
 

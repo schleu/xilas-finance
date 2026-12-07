@@ -76,9 +76,6 @@ describe("BillForm (T-10, 009 & 012)", () => {
           due_date: todayIsoFortaleza(),
           reference_month: `${todayIsoFortaleza().slice(0, 7)}-01`,
         }),
-        expect.objectContaining({
-          targetInvoice: { mode: "auto_create", paymentType: "food_voucher" },
-        }),
       );
     });
   });
@@ -317,49 +314,33 @@ describe("BillForm (T-10, 009 & 012)", () => {
     expect(screen.getByLabelText(/valor/i)).toHaveValue("");
   });
 
-  it("suporta subitens em 2 níveis na fatura de cartão e bloqueia *supermercado sem fatura vinculada (Spec 019)", async () => {
+  it("exibe título Modelos, permite limpar formulário e salva supermercado sem exigir fatura (Specs 031 e 032)", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
 
     render(<BillForm categories={categories} stores={stores} onSubmit={onSubmit} />);
 
-    // *supermercado sem fatura vinculada deve ser bloqueado
+    expect(screen.getByText(/^modelos$/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/fatura de cartão vinculada/i)).not.toBeInTheDocument();
+
     await user.type(screen.getByLabelText(/descrição/i), "Padaria do Bairro");
-    await user.type(screen.getByLabelText(/valor/i), "35,00");
-    const invoiceSelect = screen.getByLabelText(/fatura de cartão vinculada/i);
-    await user.selectOptions(invoiceSelect, "");
-    await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
-    expect(
-      await screen.findByText(/devem estar vinculadas a uma fatura de cartão/i),
-    ).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/valor/i), "3500");
+    expect(screen.getByLabelText(/valor/i)).toHaveValue("35,00");
 
-    // Fatura Alimentação (Alelo) com subitens em 2 níveis
-    await user.selectOptions(screen.getByLabelText(/tipo de pagamento/i), "food_voucher");
-    await user.click(screen.getByRole("button", { name: /adicionar compra/i }));
-    await user.type(screen.getByLabelText(/estabelecimento \/ compra/i), "Assaí 15/11");
-    await user.click(screen.getByRole("button", { name: /adicionar produto/i }));
-    await user.type(screen.getByLabelText(/descrição do produto/i), "Arroz");
-    await user.type(screen.getByLabelText(/valor unitário/i), "5,00");
-    await user.click(screen.getByRole("button", { name: /usar soma como valor da fatura/i }));
-    expect(screen.getByLabelText(/valor \(r\$\)/i)).toHaveValue("5,00");
+    // Botão limpar formulário reseta os campos
+    await user.click(screen.getByRole("button", { name: /limpar formulário/i }));
+    expect(screen.getByLabelText(/descrição/i)).toHaveValue("");
+    expect(screen.getByLabelText(/valor/i)).toHaveValue("");
 
+    // Supermercado salva diretamente sem exigir fatura
+    await user.type(screen.getByLabelText(/descrição/i), "Padaria do Bairro");
+    await user.type(screen.getByLabelText(/valor/i), "3500");
     await user.click(screen.getByRole("button", { name: /salvar despesa/i }));
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          payment_type: "food_voucher",
-          amount_cents: 500,
-        }),
-        expect.objectContaining({
-          purchaseEntries: [
-            expect.objectContaining({
-              item_type: "supermarket",
-              description: "Assaí 15/11",
-              total_cents: 500,
-              products: [expect.objectContaining({ description: "Arroz", total_cents: 500 })],
-            }),
-          ],
+          description: "Padaria do Bairro",
+          amount_cents: 3500,
         }),
       );
     });

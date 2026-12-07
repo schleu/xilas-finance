@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Navigate, useLocation } from "react-router-dom";
@@ -21,15 +22,17 @@ import {
   type ResetPasswordInput,
 } from "@/features/auth/schemas/authSchemas";
 import { loginDemoWithInvite, registerWithInvite } from "@/features/invites/api/invitesApi";
+import { getFriendlyErrorMessage } from "@/features/invites/schemas/inviteSchemas";
 
 type Mode = "login" | "reset" | "invite";
-type InviteAction = "demo" | "register";
 
 export function LoginPage() {
   const { session, isLoading, needsPasswordSetup, signIn, requestPasswordReset } = useAuth();
   const location = useLocation();
   const [mode, setMode] = useState<Mode>("login");
-  const [inviteAction, setInviteAction] = useState<InviteAction>("demo");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showInvitePassword, setShowInvitePassword] = useState(false);
+  const [showRegisterFields, setShowRegisterFields] = useState(false);
   const [inviteCode, setInviteCode] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -70,7 +73,7 @@ export function LoginPage() {
     try {
       await signIn(values.email, values.password);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Não foi possível entrar.");
+      setFormError(getFriendlyErrorMessage(error, "Não foi possível entrar."));
     }
   });
 
@@ -81,38 +84,61 @@ export function LoginPage() {
       setResetSent(true);
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "Não foi possível enviar o link de redefinição.",
+        getFriendlyErrorMessage(error, "Não foi possível enviar o link de redefinição."),
       );
     }
   });
 
-  const handleInviteSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleInviteDemoLogin = async () => {
     setFormError(null);
     setIsSubmittingInvite(true);
     try {
-      if (inviteAction === "demo") {
-        await loginDemoWithInvite(inviteCode);
-      } else {
-        await registerWithInvite({
-          code: inviteCode,
-          display_name: inviteName,
-          email: inviteEmail,
-          password: invitePassword,
-        });
-      }
+      await loginDemoWithInvite(inviteCode);
     } catch (error) {
       setFormError(
-        error instanceof Error ? error.message : "Não foi possível validar o código de convite.",
+        getFriendlyErrorMessage(error, "Não foi possível validar o código de convite."),
       );
     } finally {
       setIsSubmittingInvite(false);
     }
   };
 
+  const handleInviteRegister = async () => {
+    setFormError(null);
+    if (!showRegisterFields) {
+      setShowRegisterFields(true);
+      return;
+    }
+    setIsSubmittingInvite(true);
+    try {
+      await registerWithInvite({
+        code: inviteCode,
+        display_name: inviteName,
+        email: inviteEmail,
+        password: invitePassword,
+      });
+    } catch (error) {
+      setFormError(
+        getFriendlyErrorMessage(error, "Não foi possível criar a conta com este convite."),
+      );
+    } finally {
+      setIsSubmittingInvite(false);
+    }
+  };
+
+  const handleInviteFormSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (showRegisterFields) {
+      void handleInviteRegister();
+    } else {
+      void handleInviteDemoLogin();
+    }
+  };
+
   const switchMode = (nextMode: Mode) => {
     setFormError(null);
     setResetSent(false);
+    setShowRegisterFields(false);
     setMode(nextMode);
   };
 
@@ -149,13 +175,29 @@ export function LoginPage() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="login-password">Senha</Label>
-                  <Input
-                    id="login-password"
-                    type="password"
-                    autoComplete="current-password"
-                    aria-invalid={Boolean(loginForm.formState.errors.password)}
-                    {...loginForm.register("password")}
-                  />
+                  <div className="relative">
+                    <Input
+                      id="login-password"
+                      type={showLoginPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      className="pr-10"
+                      aria-invalid={Boolean(loginForm.formState.errors.password)}
+                      {...loginForm.register("password")}
+                    />
+                    <button
+                      type="button"
+                      aria-label={showLoginPassword ? "Ocultar senha" : "Mostrar senha"}
+                      aria-pressed={showLoginPassword}
+                      onClick={() => setShowLoginPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md"
+                    >
+                      {showLoginPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                   {loginForm.formState.errors.password && (
                     <p className="text-sm text-destructive">
                       {loginForm.formState.errors.password.message}
@@ -178,11 +220,11 @@ export function LoginPage() {
                 </Button>
               </form>
             </CardContent>
-            <CardFooter className="flex flex-col items-center gap-1">
-              <Button type="button" variant="link" onClick={() => switchMode("invite")}>
-                Tenho um código de convite
+            <CardFooter className="flex flex-row items-center justify-between gap-2">
+              <Button type="button" variant="link" className="px-1" onClick={() => switchMode("invite")}>
+                Convite
               </Button>
-              <Button type="button" variant="link" onClick={() => switchMode("reset")}>
+              <Button type="button" variant="link" className="px-1" onClick={() => switchMode("reset")}>
                 Esqueci minha senha
               </Button>
             </CardFooter>
@@ -194,11 +236,12 @@ export function LoginPage() {
                 <h1 className="text-xl font-semibold">Acesso por convite</h1>
               </CardTitle>
               <CardDescription>
-                Use o código de convite para explorar como &ldquo;Seu Zé&rdquo; ou abrir sua conta pessoal.
+                Informe seu código de convite para entrar como demonstração (&ldquo;Seu Zé&rdquo;)
+                ou criar sua própria conta.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={(e) => void handleInviteSubmit(e)} className="space-y-4" noValidate>
+              <form onSubmit={handleInviteFormSubmit} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
                   <Label htmlFor="invite-code">Código de convite</Label>
                   <Input
@@ -209,28 +252,7 @@ export function LoginPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de acesso com convite">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={inviteAction === "demo" ? "default" : "outline"}
-                    aria-pressed={inviteAction === "demo"}
-                    onClick={() => setInviteAction("demo")}
-                  >
-                    Demo (Seu Zé)
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={inviteAction === "register" ? "default" : "outline"}
-                    aria-pressed={inviteAction === "register"}
-                    onClick={() => setInviteAction("register")}
-                  >
-                    Nova conta
-                  </Button>
-                </div>
-
-                {inviteAction === "register" && (
+                {showRegisterFields && (
                   <>
                     <div className="space-y-1.5">
                       <Label htmlFor="invite-name">Seu nome</Label>
@@ -253,12 +275,28 @@ export function LoginPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="invite-password">Senha (mínimo 8 caracteres)</Label>
-                      <Input
-                        id="invite-password"
-                        type="password"
-                        value={invitePassword}
-                        onChange={(e) => setInvitePassword(e.target.value)}
-                      />
+                      <div className="relative">
+                        <Input
+                          id="invite-password"
+                          type={showInvitePassword ? "text" : "password"}
+                          className="pr-10"
+                          value={invitePassword}
+                          onChange={(e) => setInvitePassword(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          aria-label={showInvitePassword ? "Ocultar senha" : "Mostrar senha"}
+                          aria-pressed={showInvitePassword}
+                          onClick={() => setShowInvitePassword((prev) => !prev)}
+                          className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md"
+                        >
+                          {showInvitePassword ? (
+                            <EyeOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </>
                 )}
@@ -269,13 +307,24 @@ export function LoginPage() {
                   </p>
                 )}
 
-                <Button type="submit" className="w-full" disabled={isSubmittingInvite}>
-                  {isSubmittingInvite
-                    ? "Validando convite..."
-                    : inviteAction === "demo"
-                      ? "Acessar como Seu Zé"
-                      : "Criar minha conta"}
-                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant={showRegisterFields ? "outline" : "default"}
+                    disabled={isSubmittingInvite}
+                    onClick={() => void handleInviteDemoLogin()}
+                  >
+                    {isSubmittingInvite && !showRegisterFields ? "Entrando..." : "Entrar"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={showRegisterFields ? "default" : "outline"}
+                    disabled={isSubmittingInvite}
+                    onClick={() => void handleInviteRegister()}
+                  >
+                    {isSubmittingInvite && showRegisterFields ? "Criando..." : "Criar conta"}
+                  </Button>
+                </div>
               </form>
             </CardContent>
             <CardFooter className="justify-center">

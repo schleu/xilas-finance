@@ -18,7 +18,7 @@ export function useInviteCodes(enabled = true) {
 export function useCreateInviteCode() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => createInviteCode(),
+    mutationFn: (input: { expires_at: string }) => createInviteCode(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: INVITE_CODES_QUERY_KEY });
     },

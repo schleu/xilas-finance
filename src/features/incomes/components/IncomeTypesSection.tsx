@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import {
   useDeleteIncomeType,
   useIncomeTypes,
   useReorderIncomeTypes,
+  useUpdateIncomeType,
 } from "@/features/incomes/hooks/useIncomes";
 import { incomeTypeSchema } from "@/features/incomes/schemas/incomeSchema";
 
@@ -21,10 +22,13 @@ interface IncomeTypesManagerProps {
 export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps) {
   const { data: incomeTypes = [], isLoading } = useIncomeTypes();
   const createTypeMutation = useCreateIncomeType();
+  const updateTypeMutation = useUpdateIncomeType();
   const deleteTypeMutation = useDeleteIncomeType();
   const reorderMutation = useReorderIncomeTypes();
 
   const [newTypeName, setNewTypeName] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const handleCreateType = async (event: React.FormEvent) => {
@@ -43,7 +47,35 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
       setNewTypeName("");
     } catch (error) {
       setActionError(
-        error instanceof Error ? error.message : "Não foi possível criar o tipo de renda.",
+        error instanceof Error ? error.message : "Não foi possível criar a categoria de renda.",
+      );
+    }
+  };
+
+  const startEdit = (id: string, currentName: string) => {
+    setActionError(null);
+    setEditingId(id);
+    setEditingName(currentName);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditingName("");
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    setActionError(null);
+    const parsed = incomeTypeSchema.safeParse({ name: editingName });
+    if (!parsed.success) {
+      setActionError(parsed.error.issues[0]?.message ?? "Nome inválido.");
+      return;
+    }
+    try {
+      await updateTypeMutation.mutateAsync({ id, name: parsed.data.name });
+      cancelEdit();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Não foi possível atualizar a categoria de renda.",
       );
     }
   };
@@ -60,7 +92,7 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
       await reorderMutation.mutateAsync(nextOrder.map((t) => t.id));
     } catch (error) {
       setActionError(
-        error instanceof Error ? error.message : "Não foi possível reordenar os tipos de renda.",
+        error instanceof Error ? error.message : "Não foi possível reordenar as categorias.",
       );
     }
   };
@@ -70,7 +102,7 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
     try {
       await deleteTypeMutation.mutateAsync(id);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : "Erro ao excluir tipo.");
+      setActionError(error instanceof Error ? error.message : "Erro ao excluir categoria.");
     }
   };
 
@@ -78,7 +110,7 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
     <div className="space-y-4">
       <form onSubmit={(e) => void handleCreateType(e)} className="flex flex-wrap gap-2">
         <Label htmlFor="new-income-type" className="sr-only">
-          Novo tipo de renda
+          Nova categoria de renda
         </Label>
         <Input
           id="new-income-type"
@@ -88,7 +120,7 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
           placeholder="Ex.: Dividendos, Aluguel recebido"
         />
         <Button type="submit" size="sm" disabled={createTypeMutation.isPending}>
-          Adicionar tipo
+          Adicionar categoria
         </Button>
       </form>
 
@@ -99,50 +131,78 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
       )}
 
       {isLoading ? (
-        <TableSkeleton rows={3} columns={2} label="Carregando tipos de renda..." />
+        <TableSkeleton rows={3} columns={2} label="Carregando categorias de renda..." />
       ) : (
-        <ul className="divide-y rounded-md border" aria-label="Lista de tipos de renda">
-          {incomeTypes.map((type, index) => (
-            <li
-              key={type.id}
-              className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                  {index + 1}.
-                </span>
-                <span className="font-medium">{type.name}</span>
-                {type.is_default && (
-                  <span className="rounded-full bg-income-soft px-2 py-0.5 text-[11px] font-medium">
-                    Padrão
+        <ul className="divide-y rounded-md border" aria-label="Lista de categorias de renda">
+          {incomeTypes.map((type, index) => {
+            const isEditing = editingId === type.id;
+            return (
+              <li
+                key={type.id}
+                className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+              >
+                <div className="flex flex-1 items-center gap-2 min-w-0">
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {index + 1}.
                   </span>
-                )}
-              </div>
+                  {isEditing ? (
+                    <Input
+                      aria-label={`Editar nome da categoria ${type.name}`}
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      className="h-8 max-w-xs"
+                    />
+                  ) : (
+                    <span className="font-medium truncate">{type.name}</span>
+                  )}
+                </div>
 
-              <div className="inline-flex items-center gap-1">
-                <IconTooltipButton
-                  label={`Mover ${type.name} para cima`}
-                  icon={<ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />}
-                  disabled={index === 0 || reorderMutation.isPending}
-                  onClick={() => void handleMove(index, -1)}
-                />
-                <IconTooltipButton
-                  label={`Mover ${type.name} para baixo`}
-                  icon={<ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />}
-                  disabled={index === incomeTypes.length - 1 || reorderMutation.isPending}
-                  onClick={() => void handleMove(index, 1)}
-                />
-                {!type.is_default && (
-                  <IconTooltipButton
-                    label={`Excluir tipo ${type.name}`}
-                    icon={<Trash2 className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />}
-                    disabled={deleteTypeMutation.isPending}
-                    onClick={() => void handleDelete(type.id)}
-                  />
-                )}
-              </div>
-            </li>
-          ))}
+                <div className="inline-flex items-center gap-1">
+                  {isEditing ? (
+                    <>
+                      <IconTooltipButton
+                        label={`Salvar ${type.name}`}
+                        icon={<Check className="h-3.5 w-3.5 text-income" aria-hidden="true" />}
+                        disabled={updateTypeMutation.isPending}
+                        onClick={() => void handleSaveEdit(type.id)}
+                      />
+                      <IconTooltipButton
+                        label="Cancelar edição"
+                        icon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
+                        onClick={cancelEdit}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <IconTooltipButton
+                        label={`Editar categoria ${type.name}`}
+                        icon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                        onClick={() => startEdit(type.id, type.name)}
+                      />
+                      <IconTooltipButton
+                        label={`Mover ${type.name} para cima`}
+                        icon={<ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />}
+                        disabled={index === 0 || reorderMutation.isPending}
+                        onClick={() => void handleMove(index, -1)}
+                      />
+                      <IconTooltipButton
+                        label={`Mover ${type.name} para baixo`}
+                        icon={<ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />}
+                        disabled={index === incomeTypes.length - 1 || reorderMutation.isPending}
+                        onClick={() => void handleMove(index, 1)}
+                      />
+                      <IconTooltipButton
+                        label={`Excluir categoria ${type.name}`}
+                        icon={<Trash2 className="h-3.5 w-3.5 text-destructive" aria-hidden="true" />}
+                        disabled={deleteTypeMutation.isPending}
+                        onClick={() => void handleDelete(type.id)}
+                      />
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -153,9 +213,9 @@ export function IncomeTypesManager({ embedded = false }: IncomeTypesManagerProps
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tipos de renda</CardTitle>
+        <CardTitle>Categorias</CardTitle>
         <CardDescription>
-          Defina a ordem em que os tipos aparecem no seletor de Nova renda e gerencie tipos personalizados.
+          Gerencie, edite e ordene as categorias exibidas no seletor de Nova renda.
         </CardDescription>
       </CardHeader>
       <CardContent>{content}</CardContent>

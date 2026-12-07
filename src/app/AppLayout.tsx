@@ -1,4 +1,5 @@
 import {
+  Bell,
   Globe,
   Home,
   LogOut,
@@ -21,6 +22,10 @@ import { Button } from "@/components/ui/button";
 import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { getUserInitials, useUserProfile } from "@/features/auth/hooks/useUserProfile";
+import { DueAlertsModal } from "@/features/bills/components/DueAlertsModal";
+import { useDueAlerts } from "@/features/bills/hooks/useDueAlerts";
+
+const DUE_ALERTS_SESSION_KEY = "xilas:due-alerts-shown";
 
 const SOCIAL_LINKS: ReadonlyArray<{ href: string; label: string; icon: ReactNode }> = [
   {
@@ -65,9 +70,35 @@ export function AppLayout() {
   const currentRouteKey = `${location.pathname}${location.search}`;
   const [openMenuRouteKey, setOpenMenuRouteKey] = useState<string | null>(null);
   const mobileMenuOpen = openMenuRouteKey === currentRouteKey;
+  const [alertsModalOverride, setAlertsModalOverride] = useState<boolean | null>(null);
 
   const user = session?.user;
+  const { data: dueAlerts = [] } = useDueAlerts(Boolean(user?.id));
   const { data: profileDisplayName } = useUserProfile(user?.id);
+
+  const alreadyShownInSession = (() => {
+    try {
+      return window.sessionStorage.getItem(DUE_ALERTS_SESSION_KEY) === "1";
+    } catch {
+      return true;
+    }
+  })();
+
+  const alertsModalOpen =
+    alertsModalOverride !== null
+      ? alertsModalOverride
+      : Boolean(user?.id) && dueAlerts.length > 0 && !alreadyShownInSession;
+
+  const handleAlertsOpenChange = (open: boolean) => {
+    if (!open) {
+      try {
+        window.sessionStorage.setItem(DUE_ALERTS_SESSION_KEY, "1");
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+    setAlertsModalOverride(open);
+  };
   const metadata = user?.user_metadata as Record<string, unknown> | undefined;
   const metaName =
     (typeof metadata?.display_name === "string" && metadata.display_name) ||
@@ -140,6 +171,27 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <div className="relative">
+              <IconTooltipButton
+                label={
+                  dueAlerts.length > 0
+                    ? `Alertas de contas (${dueAlerts.length})`
+                    : "Alertas de contas"
+                }
+                variant="outline"
+                icon={<Bell className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => handleAlertsOpenChange(true)}
+              />
+              {dueAlerts.length > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground"
+                >
+                  {dueAlerts.length}
+                </span>
+              )}
+            </div>
+
             <IconTooltipButton
               label={isDark ? "Alternar para tema claro" : "Alternar para tema escuro"}
               variant="outline"
@@ -244,6 +296,12 @@ export function AppLayout() {
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         <Outlet />
       </main>
+
+      <DueAlertsModal
+        open={alertsModalOpen}
+        onOpenChange={handleAlertsOpenChange}
+        alerts={dueAlerts}
+      />
 
       <footer className="mt-10 border-t pt-4 pb-2 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center justify-between gap-3">

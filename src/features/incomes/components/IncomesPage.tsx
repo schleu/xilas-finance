@@ -24,7 +24,9 @@ import {
 import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MoneyInput } from "@/components/ui/money-input";
 import { MonthNavigator } from "@/components/ui/month-navigator";
+import { MonthSectionHeader } from "@/components/ui/month-section-header";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -52,7 +54,7 @@ import {
   incomeSchema,
   type IncomeNature,
 } from "@/features/incomes/schemas/incomeSchema";
-import { formatDateBR } from "@/lib/dates";
+import { formatDateBR, groupItemsByMonth } from "@/lib/dates";
 import { centsToBRInput, formatBRL, normalizeDecimalInput, parseBRLToCents } from "@/lib/money";
 import { useTableSort } from "@/lib/tableSort";
 
@@ -127,6 +129,11 @@ export function IncomesPage() {
     IncomeWithRelations,
     IncomeSortKey
   >(incomes, sortAccessors, { key: "received_date", direction: "desc" });
+
+  const groupedIncomes = useMemo(
+    () => groupItemsByMonth(sortedIncomes, (item) => item.received_date),
+    [sortedIncomes],
+  );
 
   const resolvedTypeId = incomeTypeId || incomeTypes[0]?.id || "";
   const totalMonthCents = incomes.reduce((sum, item) => sum + item.amount_cents, 0);
@@ -328,12 +335,10 @@ export function IncomesPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="income-amount">Valor (R$) *</Label>
-              <Input
+              <MoneyInput
                 id="income-amount"
-                inputMode="decimal"
                 value={amountText}
-                onChange={(e) => setAmountText(e.target.value)}
-                onBlur={() => setAmountText((prev) => normalizeDecimalInput(prev))}
+                onValueChange={(formatted) => setAmountText(formatted)}
                 placeholder="0,00"
               />
             </div>
@@ -551,55 +556,62 @@ export function IncomesPage() {
               Nenhuma renda encontrada para os filtros selecionados.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {renderSortHeader("description", "Descrição")}
-                  {renderSortHeader("nature", "Natureza")}
-                  {renderSortHeader("income_type_name", "Tipo")}
-                  {renderSortHeader("received_date", "Data")}
-                  {renderSortHeader("bank_name", "Banco")}
-                  {renderSortHeader("amount_cents", "Valor", true)}
-                  <TableHead className="text-right">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sortedIncomes.map((income) => (
-                  <TableRow key={income.id}>
-                    <TableCell className="font-medium">{income.description}</TableCell>
-                    <TableCell>
-                      <span className="inline-flex rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
-                        {INCOME_NATURE_LABELS[income.nature]}
-                      </span>
-                    </TableCell>
-                    <TableCell>{income.income_type_name}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {formatDateBR(income.received_date)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {income.bank_name || "—"}
-                    </TableCell>
-                    <TableCell className="text-right font-semibold whitespace-nowrap text-income">
-                      {formatBRL(income.amount_cents)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <IconTooltipButton
-                          label="Editar"
-                          icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
-                          onClick={() => startEdit(income)}
-                        />
-                        <IconTooltipButton
-                          label="Excluir"
-                          icon={<Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />}
-                          onClick={() => setDeletingIncome(income)}
-                        />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="space-y-6">
+              {groupedIncomes.map((group, groupIndex) => (
+                <div key={`${group.month}-${groupIndex}`} className="space-y-2">
+                  <MonthSectionHeader label={group.label} />
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        {renderSortHeader("description", "Descrição")}
+                        {renderSortHeader("nature", "Natureza")}
+                        {renderSortHeader("income_type_name", "Tipo")}
+                        {renderSortHeader("received_date", "Data")}
+                        {renderSortHeader("bank_name", "Banco")}
+                        {renderSortHeader("amount_cents", "Valor", true)}
+                        <TableHead className="text-right">Ações</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {group.items.map((income) => (
+                        <TableRow key={income.id}>
+                          <TableCell className="font-medium">{income.description}</TableCell>
+                          <TableCell>
+                            <span className="inline-flex rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+                              {INCOME_NATURE_LABELS[income.nature]}
+                            </span>
+                          </TableCell>
+                          <TableCell>{income.income_type_name}</TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            {formatDateBR(income.received_date)}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {income.bank_name || "—"}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold whitespace-nowrap text-income">
+                            {formatBRL(income.amount_cents)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <IconTooltipButton
+                                label="Editar"
+                                icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                                onClick={() => startEdit(income)}
+                              />
+                              <IconTooltipButton
+                                label="Excluir"
+                                icon={<Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />}
+                                onClick={() => setDeletingIncome(income)}
+                              />
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>

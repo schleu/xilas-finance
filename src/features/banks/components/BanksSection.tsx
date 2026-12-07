@@ -175,41 +175,52 @@ export function BanksSection() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Banco</TableHead>
-                  <TableHead>Débito em conta</TableHead>
+                  <TableHead>Método</TableHead>
                   <TableHead>Cartão de crédito</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {banks.map((bank) => (
-                  <TableRow key={bank.id}>
-                    <TableCell className="font-medium">{bank.name}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {bank.has_debit_account
-                        ? `Ag. ${maskBankCode(bank.agency)} · Conta ${maskBankCode(bank.account_number)}`
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {bank.has_credit_card
-                        ? `${bank.credit_card_label ? `${bank.credit_card_label} · ` : ""}Vence dia ${bank.credit_card_due_day}`
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <IconTooltipButton
-                          label="Editar"
-                          icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
-                          onClick={() => startEdit(bank)}
-                        />
-                        <IconTooltipButton
-                          label="Excluir"
-                          icon={<Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />}
-                          onClick={() => setDeletingBank(bank)}
-                        />
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {banks.map((bank) => {
+                  const methods = [
+                    bank.has_debit_account ? "Débito" : null,
+                    bank.has_credit_card ? "Crédito" : null,
+                  ].filter(Boolean);
+                  return (
+                    <TableRow key={bank.id}>
+                      <TableCell className="font-medium">{bank.name}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        <div className="font-medium text-foreground">
+                          {methods.length > 0 ? methods.join(", ") : "—"}
+                        </div>
+                        {bank.has_debit_account && (
+                          <div className="text-xs text-muted-foreground">
+                            Ag. {maskBankCode(bank.agency)} · Conta {maskBankCode(bank.account_number)}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {bank.has_credit_card
+                          ? `${bank.credit_card_label ? `${bank.credit_card_label} · ` : ""}Vence dia ${bank.credit_card_due_day}`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <IconTooltipButton
+                            label="Editar"
+                            icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                            onClick={() => startEdit(bank)}
+                          />
+                          <IconTooltipButton
+                            label="Excluir"
+                            icon={<Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />}
+                            onClick={() => setDeletingBank(bank)}
+                          />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

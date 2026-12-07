@@ -208,4 +208,45 @@ describe("Auth flow (T-06 / US-0)", () => {
       await screen.findByText(/se este e-mail estiver cadastrado, você receberá um link/i),
     ).toBeInTheDocument();
   });
+
+  it("permite visualizar/ocultar senha e exibe Convite e Esqueci minha senha lado a lado (Spec 027)", async () => {
+    const user = userEvent.setup();
+    renderApp(["/login"]);
+
+    await screen.findByRole("heading", { name: /entrar no xilas finance/i });
+
+    const passwordInput = screen.getByLabelText(/^senha$/i) as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+
+    const toggleBtn = screen.getByRole("button", { name: /mostrar senha/i });
+    await user.click(toggleBtn);
+    expect(passwordInput.type).toBe("text");
+
+    await user.click(screen.getByRole("button", { name: /ocultar senha/i }));
+    expect(passwordInput.type).toBe("password");
+
+    expect(screen.getByRole("button", { name: /^convite$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /esqueci minha senha/i })).toBeInTheDocument();
+  });
+
+  it("exibe apenas Entrar e Criar conta no acesso por convite e trata erro Zod amigavelmente (Spec 027)", async () => {
+    const user = userEvent.setup();
+    renderApp(["/login"]);
+
+    await screen.findByRole("heading", { name: /entrar no xilas finance/i });
+    await user.click(screen.getByRole("button", { name: /^convite$/i }));
+
+    expect(await screen.findByRole("heading", { name: /acesso por convite/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /demo \(seu zé\)/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^entrar$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^criar conta$/i })).toBeInTheDocument();
+
+    // Submeter código curto deve mostrar mensagem amigável, nunca JSON cru do Zod
+    await user.type(screen.getByLabelText(/código de convite/i), "ABC");
+    await user.click(screen.getByRole("button", { name: /^entrar$/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/informe um código de convite válido/i);
+    expect(alert.textContent).not.toContain('"origin"');
+  });
 });

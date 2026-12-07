@@ -42,6 +42,8 @@ export type BillStatusFilter = "all" | "pending" | "paid" | "overdue";
 
 export type BillFilters = {
   month?: string;
+  startMonth?: string;
+  endMonth?: string;
   categoryId?: string;
   status?: BillStatusFilter;
 };
@@ -82,6 +84,10 @@ export async function listBills(filters: BillFilters = {}): Promise<BillWithCate
 
   if (filters.month) {
     query = query.eq("reference_month", `${filters.month}-01`);
+  } else if (filters.startMonth && filters.endMonth) {
+    query = query
+      .gte("reference_month", `${filters.startMonth}-01`)
+      .lte("reference_month", `${filters.endMonth}-01`);
   }
 
   if (filters.categoryId) {

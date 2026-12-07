@@ -6,6 +6,7 @@ import { LoginPage } from "@/features/auth/components/LoginPage";
 import { ProtectedRoute } from "@/features/auth/components/ProtectedRoute";
 import { SetPasswordPage } from "@/features/auth/components/SetPasswordPage";
 import { BillsPage } from "@/features/bills/components/BillsPage";
+import { NfceImportPage } from "@/features/bills/components/NfceImportPage";
 import { ChatPage } from "@/features/chat/components/ChatPage";
 import { DashboardPage } from "@/features/dashboard/components/DashboardPage";
 import { IncomesPage } from "@/features/incomes/components/IncomesPage";
@@ -26,6 +27,7 @@ export function AppRoutes() {
             <Route element={<AppLayout />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/despesas" element={<BillsPage />} />
+              <Route path="/despesas/nfce" element={<NfceImportPage />} />
               <Route path="/contas" element={<Navigate to="/despesas" replace />} />
               <Route path="/rendas" element={<IncomesPage />} />
               <Route path="/configuracoes" element={<SettingsPage />} />

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as billsApi from "@/features/bills/api/billsApi";
 import type { BillWithCategory } from "@/features/bills/api/billsApi";
@@ -104,7 +105,9 @@ function renderPage() {
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <BillsPage />
+      <MemoryRouter>
+        <BillsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -126,7 +129,10 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
     renderPage();
 
     expect(await screen.findByText("Energia elétrica")).toBeInTheDocument();
-    expect(screen.getByRole("table")).toBeInTheDocument();
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(2);
+    expect(screen.getByText("-- Novembro 2026 --")).toBeInTheDocument();
+    expect(screen.getByText("-- Janeiro 2020 --")).toBeInTheDocument();
     expect(screen.getByText(/R\$\s*250,00/)).toBeInTheDocument();
     expect(screen.getByText(/10\/01\/2020/)).toBeInTheDocument();
     expect(screen.getByText("01/2020")).toBeInTheDocument();
@@ -138,9 +144,9 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
     expect(screen.queryByText(/885678/)).not.toBeInTheDocument();
 
     // Ordenar por Valor crescente -> Internet fibra (120,50) vem primeiro
-    await user.click(screen.getByRole("button", { name: /^valor$/i }));
-    const rows = screen.getAllByRole("row").slice(1);
-    expect(within(rows[0]!).getByText("Internet fibra")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: /^valor$/i })[0]!);
+    const firstTableRows = within(screen.getAllByRole("table")[0]!).getAllByRole("row").slice(1);
+    expect(within(firstTableRows[0]!).getByText("Internet fibra")).toBeInTheDocument();
   });
 
   it("abre filtros em modal e permite limpar filtros", async () => {
@@ -250,8 +256,8 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
     expect(screen.getByRole("button", { name: /nova despesa/i })).toBeInTheDocument();
 
     // Inicia ordenado por vencimento (desc) e sem MonthNavigator visível
-    const dueHeader = screen.getByRole("columnheader", { name: /vencimento/i });
-    expect(dueHeader).toHaveAttribute("aria-sort", "descending");
+    const dueHeaders = screen.getAllByRole("columnheader", { name: /vencimento/i });
+    expect(dueHeaders[0]).toHaveAttribute("aria-sort", "descending");
     expect(screen.queryByRole("navigation", { name: /navegação de mês/i })).not.toBeInTheDocument();
 
     // Aplicar filtro de mês exibe MonthNavigator e permite selecionar outro mês

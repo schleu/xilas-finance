@@ -10,6 +10,7 @@ import {
   listIncomeTypes,
   reorderIncomeTypes,
   updateIncome,
+  updateIncomeType,
   type IncomeFilters,
 } from "@/features/incomes/api/incomesApi";
 import type { IncomeInput } from "@/features/incomes/schemas/incomeSchema";
@@ -48,6 +49,17 @@ export function useReorderIncomeTypes() {
     mutationFn: (orderedIds: string[]) => reorderIncomeTypes(orderedIds),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: INCOME_TYPES_QUERY_KEY });
+    },
+  });
+}
+
+export function useUpdateIncomeType() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => updateIncomeType(id, name),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: INCOME_TYPES_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: INCOMES_QUERY_KEY });
     },
   });
 }

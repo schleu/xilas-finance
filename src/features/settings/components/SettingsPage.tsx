@@ -3,6 +3,7 @@ import {
   CalendarClock,
   KeyRound,
   Landmark,
+  LayoutGrid,
   MessageSquareText,
   Palette,
   Store,
@@ -18,6 +19,7 @@ import { BanksSection } from "@/features/banks/components/BanksSection";
 import { BillPresetsSection } from "@/features/bills/components/BillPresetsSection";
 import { CategoriesPage } from "@/features/categories/components/CategoriesPage";
 import { ChatQuickPromptsSection } from "@/features/chat/components/ChatQuickPromptsSection";
+import { HomeCardsVisibilityControl } from "@/features/dashboard/components/HomeCardsVisibilityControl";
 import { IncomeTypesManager } from "@/features/incomes/components/IncomeTypesSection";
 import { InvitesSection } from "@/features/invites/components/InvitesSection";
 import { isInviteAdminEmail } from "@/features/invites/schemas/inviteSchemas";
@@ -29,6 +31,7 @@ export type SettingsTab =
   | "aparencia"
   | "convites"
   | "home-filtros"
+  | "home-cards"
   | "categorias"
   | "lojas"
   | "bancos"
@@ -52,16 +55,20 @@ interface SettingsMenuGroup {
 const SETTINGS_GROUPS: ReadonlyArray<SettingsMenuGroup> = [
   {
     id: "sistema",
-    label: "Sistema",
+    label: "Configurações Gerais",
     items: [
       { id: "aparencia", label: "Aparência", icon: Palette },
+      { id: "bancos", label: "Bancos", icon: Landmark },
       { id: "convites", label: "Convites", icon: KeyRound, adminOnly: true },
     ],
   },
   {
     id: "home",
     label: "Home",
-    items: [{ id: "home-filtros", label: "Filtros de tempo", icon: CalendarClock }],
+    items: [
+      { id: "home-filtros", label: "Filtros de tempo", icon: CalendarClock },
+      { id: "home-cards", label: "Cards da Home", icon: LayoutGrid },
+    ],
   },
   {
     id: "despesas",
@@ -69,14 +76,13 @@ const SETTINGS_GROUPS: ReadonlyArray<SettingsMenuGroup> = [
     items: [
       { id: "categorias", label: "Categorias", icon: Tag },
       { id: "lojas", label: "Lojas", icon: Store },
-      { id: "bancos", label: "Bancos", icon: Landmark },
-      { id: "modelos", label: "Modelos pré-definidos", icon: Bookmark },
+      { id: "modelos", label: "Modelos", icon: Bookmark },
     ],
   },
   {
     id: "renda",
     label: "Renda",
-    items: [{ id: "tipos-renda", label: "Tipos de renda", icon: Tags }],
+    items: [{ id: "tipos-renda", label: "Categorias", icon: Tags }],
   },
   {
     id: "chat",
@@ -89,6 +95,7 @@ const VALID_TABS = new Set<SettingsTab>([
   "aparencia",
   "convites",
   "home-filtros",
+  "home-cards",
   "categorias",
   "lojas",
   "bancos",
@@ -192,6 +199,20 @@ export function SettingsPage() {
           )}
           {activeTab === "convites" && isAdmin && <InvitesSection />}
           {activeTab === "home-filtros" && <HomePeriodFiltersSection />}
+          {activeTab === "home-cards" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Cards da Home</CardTitle>
+                <CardDescription>
+                  Oculte ou reexiba qualquer card exibido na tela inicial. Suas alterações sincronizam
+                  com o botão &ldquo;Personalizar&rdquo; da Home.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <HomeCardsVisibilityControl />
+              </CardContent>
+            </Card>
+          )}
           {activeTab === "categorias" && <CategoriesPage />}
           {activeTab === "lojas" && <StoresSection />}
           {activeTab === "bancos" && <BanksSection />}

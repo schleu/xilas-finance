@@ -105,7 +105,7 @@ describe("IncomesPage (005 & 012 / US-3)", () => {
     const amountInput = within(dialog).getByLabelText(/valor/i);
     await user.type(amountInput, "1250.50");
     await user.tab();
-    expect(amountInput).toHaveValue("1250,50");
+    expect(amountInput).toHaveValue("1.250,50");
 
     await user.selectOptions(
       within(dialog).getByLabelText(/banco depositado/i),
@@ -180,7 +180,7 @@ describe("IncomesPage (005 & 012 / US-3)", () => {
     expect(within(dialog).getByText("Salário")).toBeInTheDocument();
 
     await user.type(within(dialog).getByPlaceholderText(/dividendos/i), "Dividendos");
-    await user.click(within(dialog).getByRole("button", { name: /adicionar tipo/i }));
+    await user.click(within(dialog).getByRole("button", { name: /adicionar categoria/i }));
 
     await waitFor(() => {
       expect(incomesApi.createIncomeType).toHaveBeenCalledWith("Dividendos", 2);

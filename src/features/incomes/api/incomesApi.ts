@@ -97,6 +97,18 @@ export async function reorderIncomeTypes(orderedIds: string[]): Promise<void> {
   }
 }
 
+export async function updateIncomeType(id: string, name: string): Promise<IncomeType> {
+  const parsed = incomeTypeSchema.parse({ name });
+  const { data, error } = await getSupabase()
+    .from("income_types")
+    .update({ name: parsed.name })
+    .eq("id", id)
+    .select("id, user_id, name, is_default, sort_order, created_at")
+    .single();
+  if (error) throw toPortugueseIncomeError(error);
+  return data as IncomeType;
+}
+
 export async function deleteIncomeType(id: string): Promise<void> {
   const { error } = await getSupabase().from("income_types").delete().eq("id", id);
   if (error) throw toPortugueseIncomeError(error);

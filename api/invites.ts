@@ -16,17 +16,22 @@ interface ApiResponse {
   setHeader?(name: string, value: string): void;
 }
 
-interface InviteRow {
+export interface InviteRow {
   id: string;
   code: string;
   is_active: boolean;
   demo_uses: number;
   signup_uses: number;
+  expires_at?: string | null;
 }
 
 export interface InvitesHandlerDeps {
   findActiveInvite: (code: string) => Promise<InviteRow | null>;
-  incrementInviteUsage: (id: string, field: "demo_uses" | "signup_uses", current: number) => Promise<void>;
+  incrementInviteUsage: (
+    id: string,
+    field: "demo_uses" | "signup_uses",
+    current: number,
+  ) => Promise<void>;
   signInDemoUser: () => Promise<{ access_token: string; refresh_token: string }>;
   createAndSignInUser: (input: {
     display_name: string;
@@ -36,10 +41,13 @@ export interface InvitesHandlerDeps {
 }
 
 function defaultDeps(): InvitesHandlerDeps {
-  const url = process.env.FINANCE_SUPABASE_URL;
+  const url = process.env.FINANCE_SUPABASE_URL || process.env.VITE_FINANCE_SUPABASE_URL;
   const serviceRoleKey = process.env.FINANCE_SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey = process.env.FINANCE_SUPABASE_ANON_KEY || process.env.VITE_FINANCE_SUPABASE_ANON_KEY;
-  const demoEmail = (process.env.FINANCE_DEMO_USER_EMAIL || "seuze@demo.xilas.local").toLowerCase();
+  const anonKey =
+    process.env.FINANCE_SUPABASE_ANON_KEY || process.env.VITE_FINANCE_SUPABASE_ANON_KEY;
+  const demoEmail = (
+    process.env.FINANCE_DEMO_USER_EMAIL || "seuze@demo.xilas.local"
+  ).toLowerCase();
   const demoPassword = process.env.FINANCE_DEMO_USER_PASSWORD;
 
   if (!url || !serviceRoleKey) {
@@ -57,11 +65,13 @@ function defaultDeps(): InvitesHandlerDeps {
     async findActiveInvite(code) {
       const { data, error } = await adminClient
         .from("invite_codes")
-        .select("id, code, is_active, demo_uses, signup_uses")
+        .select("id, code, is_active, demo_uses, signup_uses, expires_at")
         .eq("code", code)
         .eq("is_active", true)
         .maybeSingle();
-      if (error) throw error;
+      if (error) {
+        throw new Error("Não foi possível consultar o código de convite.");
+      }
       return (data as InviteRow | null) ?? null;
     },
 
@@ -73,19 +83,42 @@ function defaultDeps(): InvitesHandlerDeps {
     },
 
     async signInDemoUser() {
-      if (!demoPassword) {
-        throw new Error("Usuário demonstração ainda não configurado no servidor.");
+      if (demoPassword) {
+        const { data, error } = await authClient.auth.signInWithPassword({
+          email: demoEmail,
+          password: demoPassword,
+        });
+        if (!error && data.session) {
+          return {
+            access_token: data.session.access_token,
+            refresh_token: data.session.refresh_token,
+          };
+        }
       }
-      const { data, error } = await authClient.auth.signInWithPassword({
+
+      // Fallback via admin magiclink + verifyOtp (works even if demo password env is unset or rotated)
+      const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
+        type: "magiclink",
         email: demoEmail,
-        password: demoPassword,
       });
-      if (error || !data.session) {
+
+      const hashedToken = linkData?.properties?.hashed_token;
+      if (linkError || !hashedToken) {
         throw new Error("Não foi possível iniciar a sessão do usuário Seu Zé.");
       }
+
+      const { data: verified, error: verifyError } = await authClient.auth.verifyOtp({
+        token_hash: hashedToken,
+        type: "magiclink",
+      });
+
+      if (verifyError || !verified.session) {
+        throw new Error("Não foi possível iniciar a sessão do usuário Seu Zé.");
+      }
+
       return {
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token,
+        access_token: verified.session.access_token,
+        refresh_token: verified.session.refresh_token,
       };
     },
 
@@ -152,6 +185,11 @@ export function createInvitesHandler(depsFactory: () => InvitesHandlerDeps = def
         return;
       }
 
+      if (invite.expires_at && Date.parse(invite.expires_at) <= Date.now()) {
+        res.status(403).json({ error: "Este código de convite expirou." });
+        return;
+      }
+
       if (parsed.data.action === "demo_login") {
         const session = await deps.signInDemoUser();
         await deps.incrementInviteUsage(invite.id, "demo_uses", invite.demo_uses);
@@ -167,9 +205,11 @@ export function createInvitesHandler(depsFactory: () => InvitesHandlerDeps = def
       await deps.incrementInviteUsage(invite.id, "signup_uses", invite.signup_uses);
       res.status(201).json({ session, mode: "register" });
     } catch (error) {
-      res.status(400).json({
-        error: error instanceof Error ? error.message : "Não foi possível processar o convite.",
-      });
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Não foi possível processar o convite.";
+      res.status(400).json({ error: message });
     }
   };
 }

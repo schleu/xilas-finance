@@ -48,6 +48,7 @@ vi.mock("@/features/banks/api/banksApi", () => ({
 vi.mock("@/features/incomes/api/incomesApi", () => ({
   listIncomeTypes: vi.fn(),
   createIncomeType: vi.fn(),
+  updateIncomeType: vi.fn(),
   deleteIncomeType: vi.fn(),
   reorderIncomeTypes: vi.fn(),
 }));
@@ -184,15 +185,17 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
     // Convites não aparece para usuário comum / convidado
     expect(screen.queryByRole("button", { name: /^convites$/i })).not.toBeInTheDocument();
 
-    // Grupos Sistema, Home, Despesas, Renda e Chat presentes
+    // Grupos Configurações Gerais, Home, Despesas, Renda e Chat presentes (Spec 028)
     const nav = screen.getByRole("navigation", { name: /submenu de configurações/i });
-    expect(within(nav).getByText("Sistema")).toBeInTheDocument();
+    expect(within(nav).getByText("Configurações Gerais")).toBeInTheDocument();
     expect(within(nav).getByText("Home")).toBeInTheDocument();
     expect(within(nav).getByText("Despesas")).toBeInTheDocument();
     expect(within(nav).getByText("Renda")).toBeInTheDocument();
     expect(within(nav).getByText("Chat")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /^categorias$/i }));
+    const categoriasButtons = screen.getAllByRole("button", { name: /^categorias$/i });
+    expect(categoriasButtons).toHaveLength(2);
+    await user.click(categoriasButtons[0]!);
     expect(await screen.findByText("Fixa")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^lojas$/i }));
@@ -200,6 +203,8 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
 
     await user.click(screen.getByRole("button", { name: /^bancos$/i }));
     expect(await screen.findByText("Nubank")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^método$/i })).toBeInTheDocument();
+    expect(screen.getByText("Débito, Crédito")).toBeInTheDocument();
     expect(screen.getByText(/••••1234/)).toBeInTheDocument();
     expect(screen.queryByText(/991234/)).not.toBeInTheDocument();
 
@@ -209,10 +214,14 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
     await user.click(screen.getByRole("button", { name: /perguntas rápidas/i }));
     expect(await screen.findByText("Quanto gastei este mês?")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /tipos de renda/i }));
+    // Renda -> Categorias (sem trava de Padrão, editável)
+    await user.click(categoriasButtons[1]!);
     expect(await screen.findByText("Salário")).toBeInTheDocument();
+    expect(screen.queryByText("Padrão")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /editar categoria salário/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /modelos pré-definidos/i }));
+    // Despesas -> Modelos
+    await user.click(screen.getByRole("button", { name: /^modelos$/i }));
     expect(await screen.findByText("Água · Cagece")).toBeInTheDocument();
   });
 

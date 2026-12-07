@@ -134,7 +134,7 @@ export function BillPresetsSection() {
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <div>
-          <CardTitle>Modelos pré-definidos</CardTitle>
+          <CardTitle>Modelos</CardTitle>
           <CardDescription>
             Crie atalhos para despesas frequentes exibidos no formulário de nova despesa.
           </CardDescription>
@@ -153,7 +153,7 @@ export function BillPresetsSection() {
         )}
         {loadError && (
           <p role="alert" className="text-sm text-destructive">
-            Não foi possível carregar os modelos pré-definidos.
+            Não foi possível carregar os modelos.
           </p>
         )}
 
@@ -163,7 +163,7 @@ export function BillPresetsSection() {
           </p>
         ) : presets.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">
-            Nenhum modelo pré-definido cadastrado.
+            Nenhum modelo cadastrado.
           </p>
         ) : (
           <Table>
@@ -217,7 +217,7 @@ export function BillPresetsSection() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editingPreset ? "Editar modelo pré-definido" : "Novo modelo pré-definido"}
+              {editingPreset ? "Editar modelo" : "Novo modelo"}
             </DialogTitle>
             <DialogDescription>
               Configure os valores preenchidos automaticamente ao clicar no ícone do modelo.
@@ -343,7 +343,7 @@ export function BillPresetsSection() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Excluir modelo pré-definido</DialogTitle>
+            <DialogTitle>Excluir modelo</DialogTitle>
             <DialogDescription>
               Deseja realmente excluir o modelo <strong>{deletingPreset?.label}</strong>?
             </DialogDescription>

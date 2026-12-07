@@ -1,5 +1,6 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import {
+  createInviteInputSchema,
   inviteCodeSchema,
   inviteSignupSchema,
   type InviteSignupInput,
@@ -14,8 +15,12 @@ export interface InviteCode {
   demo_uses: number;
   signup_uses: number;
   revoked_at: string | null;
+  expires_at: string | null;
   created_at: string;
 }
+
+const INVITE_SELECT =
+  "id, code, created_by, is_active, demo_uses, signup_uses, revoked_at, expires_at, created_at";
 
 function generateRandomCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -36,18 +41,22 @@ function toPortugueseInviteError(error: PostgrestError): Error {
 export async function listInviteCodes(): Promise<InviteCode[]> {
   const { data, error } = await getSupabase()
     .from("invite_codes")
-    .select("id, code, created_by, is_active, demo_uses, signup_uses, revoked_at, created_at")
+    .select(INVITE_SELECT)
     .order("created_at", { ascending: false });
   if (error) throw toPortugueseInviteError(error);
   return (data ?? []) as InviteCode[];
 }
 
-export async function createInviteCode(): Promise<InviteCode> {
+export async function createInviteCode(input: { expires_at: string }): Promise<InviteCode> {
+  const parsed = createInviteInputSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? "Informe a data de expiração do convite.");
+  }
   const code = generateRandomCode();
   const { data, error } = await getSupabase()
     .from("invite_codes")
-    .insert({ code })
-    .select("id, code, created_by, is_active, demo_uses, signup_uses, revoked_at, created_at")
+    .insert({ code, expires_at: parsed.data.expires_at })
+    .select(INVITE_SELECT)
     .single();
   if (error) throw toPortugueseInviteError(error);
   return data as InviteCode;
@@ -67,11 +76,15 @@ interface InviteSessionResponse {
 }
 
 export async function loginDemoWithInvite(code: string): Promise<void> {
-  const normalizedCode = inviteCodeSchema.parse(code);
+  const parsedCode = inviteCodeSchema.safeParse(code);
+  if (!parsedCode.success) {
+    throw new Error(parsedCode.error.issues[0]?.message ?? "Informe um código de convite válido.");
+  }
+
   const response = await fetch("/api/invites", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "demo_login", code: normalizedCode }),
+    body: JSON.stringify({ action: "demo_login", code: parsedCode.data }),
   });
 
   const payload = (await response.json().catch(() => ({}))) as InviteSessionResponse;
@@ -88,11 +101,15 @@ export async function loginDemoWithInvite(code: string): Promise<void> {
 export async function registerWithInvite(
   input: Omit<InviteSignupInput, "action">,
 ): Promise<void> {
-  const parsed = inviteSignupSchema.parse({ action: "register", ...input });
+  const parsed = inviteSignupSchema.safeParse({ action: "register", ...input });
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]?.message ?? "Verifique os dados informados.");
+  }
+
   const response = await fetch("/api/invites", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(parsed),
+    body: JSON.stringify(parsed.data),
   });
 
   const payload = (await response.json().catch(() => ({}))) as InviteSessionResponse;

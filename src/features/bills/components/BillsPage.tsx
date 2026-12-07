@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -27,6 +28,8 @@ import { IconTooltipButton } from "@/components/ui/icon-tooltip-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthNavigator } from "@/components/ui/month-navigator";
+import { MonthSectionHeader } from "@/components/ui/month-section-header";
+import { PeriodFilter, type PeriodFilterValue } from "@/components/ui/period-filter";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -38,11 +41,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useBanks } from "@/features/banks/hooks/useBanks";
-import {
-  appendBillPurchaseEntry,
-  replaceBillItems,
-  replaceBillPurchaseEntries,
-} from "@/features/bills/api/billItemsApi";
+import { replaceBillItems } from "@/features/bills/api/billItemsApi";
 import {
   listBills,
   type BillStatusFilter,
@@ -71,14 +70,15 @@ import {
   currentMonthFortaleza,
   formatReferenceMonthBR,
   isBillOverdue,
-  isCardInvoicePaymentType,
   maskBankCode,
   type BillInput,
 } from "@/features/bills/schemas/billSchema";
 import { useCategories } from "@/features/categories/hooks/useCategories";
 import { CsvImportDialog } from "@/features/csvImport/components/CsvImportDialog";
+import { DEFAULT_HOME_PERIOD_FILTERS } from "@/features/settings/api/homePeriodFiltersApi";
+import { useHomePeriodFilters } from "@/features/settings/hooks/useHomePeriodFilters";
 import { useStores } from "@/features/stores/hooks/useStores";
-import { formatDateBR } from "@/lib/dates";
+import { formatDateBR, groupItemsByMonth, shiftMonth } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { useTableSort } from "@/lib/tableSort";
 import { useIsMobileDevice } from "@/lib/useIsMobileDevice";
@@ -107,7 +107,13 @@ export function BillsPage() {
   const isMobileDevice = useIsMobileDevice();
   const defaultMonth = currentMonthFortaleza();
   const [month, setMonth] = useState("");
+  const [periodValue, setPeriodValue] = useState<PeriodFilterValue>({
+    type: "preset",
+    monthsCount: 1,
+  });
+  const [periodActive, setPeriodActive] = useState(false);
   const [categoryId, setCategoryId] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<BillStatusFilter>("all");
   const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -125,12 +131,31 @@ export function BillsPage() {
   const { data: stores = [] } = useStores();
   const { data: banks = [] } = useBanks();
   const { data: billPresets = [] } = useBillPresets();
+  const periodFiltersQuery = useHomePeriodFilters();
+  const periodOptions =
+    periodFiltersQuery.data && periodFiltersQuery.data.length > 0
+      ? periodFiltersQuery.data
+      : DEFAULT_HOME_PERIOD_FILTERS;
+
+  const periodRange = useMemo(() => {
+    if (!periodActive || periodValue.type !== "preset") return null;
+    const endMonth = month || defaultMonth;
+    const monthsCount = Math.max(1, periodValue.monthsCount);
+    if (monthsCount === 1) return { month: endMonth };
+    return {
+      startMonth: shiftMonth(endMonth, -(monthsCount - 1)),
+      endMonth,
+    };
+  }, [periodActive, periodValue, month, defaultMonth]);
+
   const {
     data: bills = [],
     isLoading,
     error: loadError,
   } = useBills({
-    month: month || undefined,
+    month: periodRange?.month ?? (month || undefined),
+    startMonth: periodRange?.startMonth,
+    endMonth: periodRange?.endMonth,
     categoryId: categoryId || undefined,
     status: statusFilter,
   });
@@ -156,16 +181,46 @@ export function BillsPage() {
     [],
   );
 
+  const companyOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const store of stores) {
+      if (store.name.trim()) names.add(store.name.trim());
+    }
+    for (const bill of bills) {
+      if (bill.company?.trim()) names.add(bill.company.trim());
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [stores, bills]);
+
+  const filteredBills = useMemo(() => {
+    if (!companyFilter) return bills;
+    const target = normalizeBillText(companyFilter);
+    return bills.filter((b) => normalizeBillText(b.company ?? "") === target);
+  }, [bills, companyFilter]);
+
   const { sort, sortedRows: sortedBills, toggleSort, getAriaSort } = useTableSort<
     BillWithCategory,
     BillSortKey
-  >(bills, sortAccessors, { key: "due_date", direction: "desc" });
+  >(filteredBills, sortAccessors, { key: "due_date", direction: "desc" });
 
-  const hasCustomFilters = month !== "" || categoryId !== "" || statusFilter !== "all";
+  const groupedBills = useMemo(
+    () => groupItemsByMonth(sortedBills, (b) => b.reference_month ?? b.due_date),
+    [sortedBills],
+  );
+
+  const hasCustomFilters =
+    month !== "" ||
+    periodActive ||
+    categoryId !== "" ||
+    companyFilter !== "" ||
+    statusFilter !== "all";
 
   const clearFilters = () => {
     setMonth("");
+    setPeriodActive(false);
+    setPeriodValue({ type: "preset", monthsCount: 1 });
     setCategoryId("");
+    setCompanyFilter("");
     setStatusFilter("all");
   };
 
@@ -248,60 +303,8 @@ export function BillsPage() {
     }
   };
 
-  const cardInvoices = useMemo(
-    () =>
-      bills
-        .filter((b) => isCardInvoicePaymentType(b.payment_type))
-        .map((b) => ({
-          id: b.id,
-          description: b.description,
-          payment_type: b.payment_type as "credit" | "food_voucher",
-        })),
-    [bills],
-  );
-
   const handleCreate = async (input: BillInput, meta?: BillFormSubmitMeta) => {
     setActionError(null);
-
-    if (meta?.targetInvoice) {
-      let targetInvoiceId: string;
-      if (meta.targetInvoice.mode === "existing") {
-        targetInvoiceId = meta.targetInvoice.invoiceId;
-      } else {
-        const creditCategory = categories.find(
-          (c) => normalizeBillText(c.name) === "cartao de credito",
-        );
-        const invoicePaymentType = meta.targetInvoice.paymentType;
-        const createdInvoice = await createMutation.mutateAsync({
-          input: {
-            ...input,
-            description:
-              invoicePaymentType === "food_voucher"
-                ? "Fatura Alimentação (Alelo)"
-                : "Fatura Cartão de Crédito",
-            company: invoicePaymentType === "food_voucher" ? "Alelo" : null,
-            category_id: creditCategory?.id ?? input.category_id,
-            payment_type: invoicePaymentType,
-            bank: null,
-            agency: null,
-            account_number: null,
-          },
-        });
-        targetInvoiceId = createdInvoice.id;
-      }
-
-      await appendBillPurchaseEntry(targetInvoiceId, {
-        item_type: "supermarket",
-        description: input.company || input.description,
-        purchase_date: input.due_date,
-        total_cents: input.amount_cents,
-        nfe_url: input.nfe_url ?? null,
-        products: meta.items ?? [],
-      });
-      setQrDraft(undefined);
-      setShowCreateModal(false);
-      return;
-    }
 
     const refMonth = (input.reference_month ?? input.due_date).slice(0, 7);
     const candidates = refMonth === month ? bills : await listBills({ month: refMonth });
@@ -311,9 +314,7 @@ export function BillsPage() {
       );
     }
     const created = await createMutation.mutateAsync({ input, recurring: meta?.recurring });
-    if (meta?.purchaseEntries && meta.purchaseEntries.length > 0 && created?.id) {
-      await replaceBillPurchaseEntries(created.id, meta.purchaseEntries);
-    } else if (meta?.items && meta.items.length > 0 && created?.id) {
+    if (meta?.items && meta.items.length > 0 && created?.id) {
       await replaceBillItems(created.id, meta.items);
     }
     setQrDraft(undefined);
@@ -330,9 +331,7 @@ export function BillsPage() {
       recurringRuleId: editingBill.recurring_rule_id,
       originalDueDate: editingBill.due_date,
     });
-    if (meta?.purchaseEntries && meta.purchaseEntries.length > 0) {
-      await replaceBillPurchaseEntries(editingBill.id, meta.purchaseEntries);
-    } else if (meta?.items) {
+    if (meta?.items) {
       await replaceBillItems(editingBill.id, meta.items);
     }
     setEditingBill(null);
@@ -400,6 +399,16 @@ export function BillsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <PeriodFilter
+            mode="shortcut"
+            value={periodValue}
+            onChange={(next) => {
+              setPeriodValue(next);
+              setPeriodActive(true);
+            }}
+            options={periodOptions}
+            ariaLabel="Filtro de período de Despesas"
+          />
           <Button type="button" variant="outline" onClick={() => setShowFiltersModal(true)}>
             <Filter className="h-4 w-4" aria-hidden="true" />
             Filtros
@@ -411,6 +420,12 @@ export function BillsPage() {
               onClick={clearFilters}
             />
           )}
+          <Button asChild variant="outline" size="sm">
+            <Link to="/despesas/nfce">
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+              NFC-e
+            </Link>
+          </Button>
           <IconTooltipButton
             label="Importar"
             variant="outline"
@@ -514,7 +529,6 @@ export function BillsPage() {
               stores={stores}
               banks={banks}
               presets={billPresets}
-              cardInvoices={cardInvoices}
               initialDraft={qrDraft}
               existingBills={bills}
               onSubmit={handleCreate}
@@ -561,6 +575,23 @@ export function BillsPage() {
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="filter-company">Filtrar por empresa</Label>
+              <select
+                id="filter-company"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+              >
+                <option value="">Todas</option>
+                {companyOptions.map((companyName) => (
+                  <option key={companyName} value={companyName}>
+                    {companyName}
                   </option>
                 ))}
               </select>
@@ -693,113 +724,128 @@ export function BillsPage() {
               </Button>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {renderSortHeader("description", "Descrição")}
-                  {renderSortHeader("company", "Empresa / Loja")}
-                  {renderSortHeader("category_name", "Categoria")}
-                  {renderSortHeader("reference_month", "Mês Ref.")}
-                  {renderSortHeader("due_date", "Vencimento")}
-                  {renderSortHeader("payment_type", "Pagamento")}
-                  {renderSortHeader("status", "Status")}
-                  {renderSortHeader("amount_cents", "Valor", true)}
-                  <TableHead className="text-right">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sortedBills.map((bill) => {
-                  const overdue = isBillOverdue(bill);
-                  const statusLabel =
-                    bill.status === "paid" ? "Pago" : overdue ? "Atrasado" : "Pendente";
-                  const statusClass =
-                    bill.status === "paid"
-                      ? "bg-secondary text-secondary-foreground"
-                      : overdue
-                        ? "bg-destructive/15 text-destructive"
-                        : "bg-muted text-foreground";
+            <div className="space-y-6">
+              {groupedBills.map((group, groupIndex) => (
+                <div key={`${group.month}-${groupIndex}`} className="space-y-2">
+                  <MonthSectionHeader label={group.label} />
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        {renderSortHeader("description", "Descrição")}
+                        {renderSortHeader("company", "Empresa / Loja")}
+                        {renderSortHeader("category_name", "Categoria")}
+                        {renderSortHeader("reference_month", "Mês Ref.")}
+                        {renderSortHeader("due_date", "Vencimento")}
+                        {renderSortHeader("payment_type", "Pagamento")}
+                        {renderSortHeader("status", "Status")}
+                        {renderSortHeader("amount_cents", "Valor", true)}
+                        <TableHead className="text-right">Ações</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {group.items.map((bill) => {
+                        const overdue = isBillOverdue(bill);
+                        const statusLabel =
+                          bill.status === "paid" ? "Pago" : overdue ? "Atrasado" : "Pendente";
+                        const statusClass =
+                          bill.status === "paid"
+                            ? "bg-secondary text-secondary-foreground"
+                            : overdue
+                              ? "bg-destructive/15 text-destructive"
+                              : "bg-muted text-foreground";
 
-                  return (
-                    <TableRow key={bill.id}>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium">{bill.description}</span>
-                          {bill.recurring_rule_id && (
-                            <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                              Recorrente
-                            </span>
-                          )}
-                        </div>
-                        {bill.payment_type === "debit" && (
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {bill.bank} · Ag. {maskBankCode(bill.agency)} · Conta{" "}
-                            {maskBankCode(bill.account_number)}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {bill.company || "—"}
-                      </TableCell>
-                      <TableCell>{bill.category_name}</TableCell>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">
-                        {formatReferenceMonthBR(bill.reference_month ?? bill.due_date)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {formatDateBR(bill.due_date)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {PAYMENT_TYPE_LABELS[bill.payment_type]}
-                      </TableCell>
-                      <TableCell>
-                        <span className={`inline-flex rounded-full px-2 py-0.5 text-xs ${statusClass}`}>
-                          {statusLabel}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right font-semibold whitespace-nowrap text-expense">
-                        {formatBRL(bill.amount_cents)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center justify-end gap-1">
-                          {bill.status === "pending" && (
-                            <IconTooltipButton
-                              label="Marcar como pago"
-                              icon={
-                                <CheckCircle2
-                                  className="h-4 w-4 text-income"
-                                  aria-hidden="true"
+                        return (
+                          <TableRow
+                            key={bill.id}
+                            className="odd:bg-white even:bg-[#d3cfcf]/60 dark:odd:bg-card dark:even:bg-muted/60"
+                          >
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium">{bill.description}</span>
+                                {bill.recurring_rule_id && (
+                                  <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+                                    Recorrente
+                                  </span>
+                                )}
+                              </div>
+                              {bill.payment_type === "debit" && (
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                  {bill.bank} · Ag. {maskBankCode(bill.agency)} · Conta{" "}
+                                  {maskBankCode(bill.account_number)}
+                                </p>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {bill.company || "—"}
+                            </TableCell>
+                            <TableCell>{bill.category_name}</TableCell>
+                            <TableCell className="whitespace-nowrap text-muted-foreground">
+                              {formatReferenceMonthBR(bill.reference_month ?? bill.due_date)}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {formatDateBR(bill.due_date)}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {PAYMENT_TYPE_LABELS[bill.payment_type]}
+                            </TableCell>
+                            <TableCell>
+                              <span className={`inline-flex rounded-full px-2 py-0.5 text-xs ${statusClass}`}>
+                                {statusLabel}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right font-semibold whitespace-nowrap text-expense">
+                              {formatBRL(bill.amount_cents)}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center justify-end gap-1">
+                                {bill.status === "pending" && (
+                                  <IconTooltipButton
+                                    label="Marcar como pago"
+                                    icon={
+                                      <CheckCircle2
+                                        className="h-4 w-4 text-income"
+                                        aria-hidden="true"
+                                      />
+                                    }
+                                    disabled={markPaidMutation.isPending}
+                                    onClick={() => void handleMarkAsPaid(bill.id)}
+                                  />
+                                )}
+                                <IconTooltipButton
+                                  label="Editar"
+                                  icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                                  onClick={() => {
+                                    setShowCreateModal(false);
+                                    setEditingBill(bill);
+                                  }}
                                 />
-                              }
-                              disabled={markPaidMutation.isPending}
-                              onClick={() => void handleMarkAsPaid(bill.id)}
-                            />
-                          )}
-                          <IconTooltipButton
-                            label="Editar"
-                            icon={<Pencil className="h-4 w-4" aria-hidden="true" />}
-                            onClick={() => {
-                              setShowCreateModal(false);
-                              setEditingBill(bill);
-                            }}
-                          />
-                          {bill.recurring_rule_id && (
-                            <IconTooltipButton
-                              label="Encerrar recorrência"
-                              icon={<Ban className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />}
-                              onClick={() => setStoppingRuleBill(bill)}
-                            />
-                          )}
-                          <IconTooltipButton
-                            label="Excluir"
-                            icon={<Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />}
-                            onClick={() => setDeletingBill(bill)}
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                                {bill.recurring_rule_id && (
+                                  <IconTooltipButton
+                                    label="Encerrar recorrência"
+                                    icon={
+                                      <Ban
+                                        className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                                        aria-hidden="true"
+                                      />
+                                    }
+                                    onClick={() => setStoppingRuleBill(bill)}
+                                  />
+                                )}
+                                <IconTooltipButton
+                                  label="Excluir"
+                                  icon={<Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />}
+                                  onClick={() => setDeletingBill(bill)}
+                                />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>

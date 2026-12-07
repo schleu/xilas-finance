@@ -63,6 +63,45 @@ const shortMonthFormatter = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 
+/** Formata "YYYY-MM" para o separador mensal das tabelas (ex.: "-- Fevereiro 2026 --"). */
+export function formatMonthDividerLabel(month: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(month);
+  if (!match) return `-- ${month} --`;
+  const year = Number(match[1]);
+  const m = Number(match[2]);
+  const raw = monthYearFormatter.format(new Date(Date.UTC(year, m - 1, 15))).replace(/\s+de\s+/i, " ");
+  const label = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return `-- ${label} --`;
+}
+
+export interface MonthGroup<T> {
+  month: string;
+  label: string;
+  items: T[];
+}
+
+/** Agrupa uma lista ordenada em grupos mensais distintos sempre que o mês muda. */
+export function groupItemsByMonth<T>(
+  items: ReadonlyArray<T>,
+  getMonthKey: (item: T) => string,
+): MonthGroup<T>[] {
+  const groups: MonthGroup<T>[] = [];
+  for (const item of items) {
+    const rawKey = getMonthKey(item).slice(0, 7);
+    const current = groups[groups.length - 1];
+    if (!current || current.month !== rawKey) {
+      groups.push({
+        month: rawKey,
+        label: formatMonthDividerLabel(rawKey),
+        items: [item],
+      });
+    } else {
+      current.items.push(item);
+    }
+  }
+  return groups;
+}
+
 /** Formata "YYYY-MM" ou "YYYY-MM-DD" de forma curta para gráficos (ex.: "Nov/26"). */
 export function formatShortMonthPT(monthOrDate: string): string {
   const match = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(monthOrDate);
