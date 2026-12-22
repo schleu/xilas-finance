@@ -237,4 +237,72 @@ describe("IncomesPage (005 & 012 / US-3)", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(within(screen.getByRole("dialog")).getByLabelText(/descrição/i)).toHaveValue("");
   });
+
+  it("mantém separação mensal única ao ordenar por coluna diferente de data (Spec 031 / US-1)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(incomesApi.listIncomes).mockResolvedValue([
+      {
+        id: "inc-dec-1",
+        user_id: "u1",
+        description: "Bônus Dezembro",
+        amount_cents: 100000,
+        received_date: "2026-12-20",
+        nature: "variable",
+        income_type_id: "22222222-2222-4222-8222-222222222222",
+        income_type_name: "Freela",
+        bank_id: "33333333-3333-4333-8333-333333333333",
+        bank_name: "Nubank",
+        created_at: "2026-12-20T00:00:00Z",
+        updated_at: "2026-12-20T00:00:00Z",
+      },
+      {
+        id: "inc-nov-1",
+        user_id: "u1",
+        description: "Salário Novembro",
+        amount_cents: 300000,
+        received_date: "2026-11-05",
+        nature: "fixed",
+        income_type_id: "11111111-1111-4111-8111-111111111111",
+        income_type_name: "Salário",
+        bank_id: "33333333-3333-4333-8333-333333333333",
+        bank_name: "Nubank",
+        created_at: "2026-11-05T00:00:00Z",
+        updated_at: "2026-11-05T00:00:00Z",
+      },
+      {
+        id: "inc-dec-2",
+        user_id: "u1",
+        description: "Salário Dezembro",
+        amount_cents: 500000,
+        received_date: "2026-12-05",
+        nature: "fixed",
+        income_type_id: "11111111-1111-4111-8111-111111111111",
+        income_type_name: "Salário",
+        bank_id: "33333333-3333-4333-8333-333333333333",
+        bank_name: "Nubank",
+        created_at: "2026-12-05T00:00:00Z",
+        updated_at: "2026-12-05T00:00:00Z",
+      },
+    ]);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <IncomesPage />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Bônus Dezembro")).toBeInTheDocument();
+
+    // Ordenar por Valor crescente (1000, 3000, 5000) não deve quebrar Dezembro em dois grupos
+    await user.click(screen.getAllByRole("button", { name: /^valor$/i })[0]!);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((el) => el.textContent)).toEqual([
+      "-- Dezembro 2026 --",
+      "-- Novembro 2026 --",
+    ]);
+
+    const decRows = within(screen.getAllByRole("table")[0]!).getAllByRole("row").slice(1);
+    expect(within(decRows[0]!).getByText("Bônus Dezembro")).toBeInTheDocument();
+    expect(within(decRows[1]!).getByText("Salário Dezembro")).toBeInTheDocument();
+  });
 });

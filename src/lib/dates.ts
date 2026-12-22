@@ -80,26 +80,34 @@ export interface MonthGroup<T> {
   items: T[];
 }
 
-/** Agrupa uma lista ordenada em grupos mensais distintos sempre que o mês muda. */
+export type MonthGroupOrder = "asc" | "desc";
+
+/**
+ * Agrupa itens por mês ("YYYY-MM") em um único grupo por mês, ordenado
+ * cronologicamente (padrão: mais recente primeiro) e preservando a ordem
+ * relativa dos itens dentro de cada mês.
+ */
 export function groupItemsByMonth<T>(
   items: ReadonlyArray<T>,
   getMonthKey: (item: T) => string,
+  order: MonthGroupOrder = "desc",
 ): MonthGroup<T>[] {
-  const groups: MonthGroup<T>[] = [];
+  const groupsByMonth = new Map<string, MonthGroup<T>>();
   for (const item of items) {
     const rawKey = getMonthKey(item).slice(0, 7);
-    const current = groups[groups.length - 1];
-    if (!current || current.month !== rawKey) {
-      groups.push({
+    const existing = groupsByMonth.get(rawKey);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groupsByMonth.set(rawKey, {
         month: rawKey,
         label: formatMonthDividerLabel(rawKey),
         items: [item],
       });
-    } else {
-      current.items.push(item);
     }
   }
-  return groups;
+  const factor = order === "asc" ? 1 : -1;
+  return Array.from(groupsByMonth.values()).sort((a, b) => a.month.localeCompare(b.month) * factor);
 }
 
 /** Formata "YYYY-MM" ou "YYYY-MM-DD" de forma curta para gráficos (ex.: "Nov/26"). */
