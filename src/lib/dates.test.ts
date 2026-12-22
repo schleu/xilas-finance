@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   clampDueDate,
   formatDateBR,
+  formatMonthDividerLabel,
   formatMonthYearPT,
   formatShortMonthPT,
+  groupItemsByMonth,
   lastDayOfMonth,
   monthRange,
   shiftMonth,
@@ -40,5 +42,32 @@ describe("dates", () => {
   it("formata mês curto para eixos de gráficos", () => {
     expect(formatShortMonthPT("2026-11-01")).toBe("Nov/26");
     expect(formatShortMonthPT("2026-01")).toBe("Jan/26");
+  });
+  it("formata separador mensal das tabelas em pt-BR", () => {
+    expect(formatMonthDividerLabel("2026-02")).toBe("-- Fevereiro 2026 --");
+    expect(formatMonthDividerLabel("2026-10-01")).toBe("-- Outubro 2026 --");
+  });
+  it("agrupa itens não contíguos no mesmo mês em ordem cronológica preservando ordem interna", () => {
+    const items = [
+      { id: "dec-1", ref: "2026-12-01" },
+      { id: "oct-1", ref: "2026-10-01" },
+      { id: "nov-1", ref: "2026-11-01" },
+      { id: "dec-2", ref: "2026-12-01" },
+      { id: "oct-2", ref: "2026-10-01" },
+    ];
+
+    const descGroups = groupItemsByMonth(items, (i) => i.ref);
+    expect(descGroups.map((g) => g.month)).toEqual(["2026-12", "2026-11", "2026-10"]);
+    expect(descGroups.map((g) => g.label)).toEqual([
+      "-- Dezembro 2026 --",
+      "-- Novembro 2026 --",
+      "-- Outubro 2026 --",
+    ]);
+    expect(descGroups[0]?.items.map((i) => i.id)).toEqual(["dec-1", "dec-2"]);
+    expect(descGroups[1]?.items.map((i) => i.id)).toEqual(["nov-1"]);
+    expect(descGroups[2]?.items.map((i) => i.id)).toEqual(["oct-1", "oct-2"]);
+
+    const ascGroups = groupItemsByMonth(items, (i) => i.ref, "asc");
+    expect(ascGroups.map((g) => g.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
   });
 });
