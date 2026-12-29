@@ -203,9 +203,14 @@ export function BillsPage() {
     BillSortKey
   >(filteredBills, sortAccessors, { key: "due_date", direction: "desc" });
 
+  const monthOrder =
+    (sort?.key === "reference_month" || sort?.key === "due_date") && sort.direction === "asc"
+      ? "asc"
+      : "desc";
+
   const groupedBills = useMemo(
-    () => groupItemsByMonth(sortedBills, (b) => b.reference_month ?? b.due_date),
-    [sortedBills],
+    () => groupItemsByMonth(sortedBills, (b) => b.reference_month || b.due_date, monthOrder),
+    [sortedBills, monthOrder],
   );
 
   const hasCustomFilters =
@@ -725,8 +730,8 @@ export function BillsPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              {groupedBills.map((group, groupIndex) => (
-                <div key={`${group.month}-${groupIndex}`} className="space-y-2">
+              {groupedBills.map((group) => (
+                <div key={group.month} className="space-y-2">
                   <MonthSectionHeader label={group.label} />
                   <Table>
                     <TableHeader>

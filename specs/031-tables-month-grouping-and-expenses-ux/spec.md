@@ -1,6 +1,6 @@
 # Spec 031 — Agrupamento Mensal em Tabelas (Rendas e Despesas) e Melhorias de UX em Despesas
 
-**Status:** implementada · **Versão:** 0.1 · **Foco:** o quê e por quê (sem decisões de implementação)
+**Status:** implementada · **Versão:** 0.2 · **Foco:** o quê e por quê (sem decisões de implementação)
 
 ## Objetivo
 
@@ -35,8 +35,8 @@ Melhorar a leitura e a produtividade nas telas de **Rendas** e **Despesas**: sep
 Como usuário, quero ver minhas rendas organizadas em tabelas distintas por mês com um indicativo claro do nome do mês (ex.: `-- Fevereiro 2026 --`) sempre que o mês mudar, facilitando a leitura visual.
 
 **Critérios de aceite**
-- [ ] Na tela de **Rendas**, os lançamentos são agrupados por mês e exibidos em **tabelas distintas para cada mês**.
-- [ ] Antes da tabela de cada mês (sempre que o mês mudar), é exibido um **indicativo visual** com cor destacada contendo o nome do mês e o ano por extenso em pt-BR (ex.: `-- Fevereiro 2026 --`).
+- [ ] Na tela de **Rendas**, todos os lançamentos do mesmo mês são consolidados em uma **única tabela por mês**, ordenada cronologicamente (sem duplicar cabeçalhos mensais mesmo ao ordenar por outras colunas, aplicando a ordenação de coluna dentro da tabela de cada mês).
+- [ ] Antes da tabela de cada mês, é exibido um **indicativo visual** com cor destacada contendo o nome do mês e o ano por extenso em pt-BR (ex.: `-- Fevereiro 2026 --`).
 
 ## US-2 — Melhorias no formulário de Nova despesa ("Modelos" e Limpar formulário)
 
@@ -54,7 +54,7 @@ Como usuário, quero filtrar despesas por período (em modo atalho) e por empres
 - [ ] A tela de **Despesas** exibe o componente reutilizável **`PeriodFilter`** em **modo atalho** (`mode="shortcut"`), carregando as despesas de todos os meses do período selecionado.
 - [ ] A tela de **Despesas** possui um **filtro por empresa** listando as empresas/lojas disponíveis (ex.: água, luz, gás e demais empresas cadastradas/usadas) e filtrando a listagem em tempo real.
 - [ ] Na tabela de **Despesas**, linhas pares possuem cor de fundo diferenciada (mais escura que as ímpares, mantendo legibilidade e contraste em temas claro e escuro).
-- [ ] Quando há mais de um mês nos resultados (ou a cada mudança de mês), é exibido o **indicativo mensal** destacado com cor e nome do mês (ex.: `-- Fevereiro 2026 --`) e **tabelas distintas para cada mês**.
+- [ ] Todos os lançamentos de um mesmo mês de referência são consolidados em uma **única tabela por mês** precedida pelo **indicativo mensal** destacado (ex.: `-- Fevereiro 2026 --`), em ordem cronológica (mais recente primeiro por padrão, ou crescente ao ordenar por `Mês Ref.`/`Vencimento` crescente), sem repetir cabeçalhos mensais mesmo quando `due_date` cruza meses ou ao ordenar por outra coluna (a ordenação por coluna atua dentro da tabela de cada mês).
 
 ## Requisitos não funcionais
 
@@ -65,8 +65,10 @@ Como usuário, quero filtrar despesas por período (em modo atalho) e por empres
 
 1. O agrupamento mensal em Despesas utiliza o mês de referência (`reference_month`, Spec 009) quando presente, ou o mês de `due_date`.
 2. O separador mensal usa formatação pt-BR com inicial maiúscula (ex.: `-- Fevereiro 2026 --`).
+3. Cada mês aparece no máximo uma vez na listagem; os grupos mensais seguem ordem cronológica e a ordenação por colunas preserva os itens dentro de seu respectivo mês.
 
 ## Histórico
 
 - 0.1 — Rascunho inicial.
 - 0.1 (aprovada) — Aprovada pelo usuário em 06/12/2026.
+- 0.2 — Clarificado nos critérios da US-1 e US-3 (e Premissa 3) que cada mês consolida todos os seus lançamentos em uma única tabela em ordem cronológica, sem duplicar separadores mensais quando `reference_month` difere de `due_date` ou ao ordenar por outras colunas (T-05).

@@ -130,9 +130,12 @@ export function IncomesPage() {
     IncomeSortKey
   >(incomes, sortAccessors, { key: "received_date", direction: "desc" });
 
+  const monthOrder =
+    sort?.key === "received_date" && sort.direction === "asc" ? "asc" : "desc";
+
   const groupedIncomes = useMemo(
-    () => groupItemsByMonth(sortedIncomes, (item) => item.received_date),
-    [sortedIncomes],
+    () => groupItemsByMonth(sortedIncomes, (item) => item.received_date, monthOrder),
+    [sortedIncomes, monthOrder],
   );
 
   const resolvedTypeId = incomeTypeId || incomeTypes[0]?.id || "";
@@ -557,8 +560,8 @@ export function IncomesPage() {
             </p>
           ) : (
             <div className="space-y-6">
-              {groupedIncomes.map((group, groupIndex) => (
-                <div key={`${group.month}-${groupIndex}`} className="space-y-2">
+              {groupedIncomes.map((group) => (
+                <div key={group.month} className="space-y-2">
                   <MonthSectionHeader label={group.label} />
                   <Table>
                     <TableHeader>

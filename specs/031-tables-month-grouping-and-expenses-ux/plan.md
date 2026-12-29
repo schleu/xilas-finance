@@ -6,7 +6,7 @@ Deriva de `spec.md` e `specs/constitution.md`.
 
 | Tema | Decisão | Motivo |
 |---|---|---|
-| Separador mensal reutilizável | Criar helper `groupByMonth` + componente visual `MonthSectionHeader` (ex.: `-- Fevereiro 2026 --`) em `src/components/ui/` | Reutiliza exatamente o mesmo padrão visual em `IncomesPage.tsx` e `BillsPage.tsx` |
+| Separador mensal reutilizável | Criar helper `groupItemsByMonth` em `src/lib/dates.ts` (consolidando todos os itens por `YYYY-MM` em ordem cronológica e preservando a ordenação interna de cada tabela) + componente visual `MonthSectionHeader` (ex.: `-- Fevereiro 2026 --`) em `src/components/ui/` | Reutiliza exatamente o mesmo padrão visual em `IncomesPage.tsx` e `BillsPage.tsx` sem fragmentar ou duplicar grupos mensais |
 | Zebra striping | Aplicar classes Tailwind explícitas em `BillsPage.tsx` (`odd:bg-white even:bg-[#d3cfcf]/45 dark:odd:bg-card dark:even:bg-muted/60` ou variável de tema) respeitando contraste | Atende ao pedido visual com contraste adequado nos modos claro e escuro |
 | Filtro por empresa | Adicionar seletor de empresa/loja na barra de filtros de `BillsPage.tsx` alimentado pelas empresas cadastradas (`useStores`) e empresas presentes nas despesas listadas | Permite filtrar água, luz, gás e qualquer empresa/fornecedor rapidamente |
 | Filtro período em Despesas | Integrar `PeriodFilter` (`mode="shortcut"`, Spec 029) em `BillsPage.tsx` e estender `useBills.ts` / `billsApi.ts` para buscar despesas por intervalo de meses (`monthsCount`) | Conecta naturalmente o período multi-mês às tabelas separadas por mês |
@@ -23,8 +23,10 @@ Deriva de `spec.md` e `specs/constitution.md`.
 
 ## 4. Contratos (API, funções, ferramentas)
 
-- `src/lib/dates.ts`: helper `formatMonthDividerLabel(yearMonth: string): string` → `"-- Fevereiro 2026 --"`.
-- `src/features/bills/api/billsApi.ts`: `listBillsByPeriod(startMonth, endMonth)` retornando despesas ordenadas por mês e vencimento.
+- `src/lib/dates.ts`:
+  - `formatMonthDividerLabel(yearMonth: string): string` → `"-- Fevereiro 2026 --"`.
+  - `groupItemsByMonth<T>(items, getMonthKey, order?: "asc" | "desc"): MonthGroup<T>[]` → consolida todos os itens de um mesmo mês `"YYYY-MM"` em um único grupo, ordenado cronologicamente (`"desc"` por padrão), preservando a ordenação relativa dos itens dentro de cada mês.
+- `src/features/bills/api/billsApi.ts`: `listBills({ month, startMonth, endMonth, categoryId, status })` retornando despesas do período selecionado.
 
 ## 5. Riscos e mitigações
 

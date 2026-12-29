@@ -309,4 +309,102 @@ describe("BillsPage (T-11 & 012 / US-2)", () => {
       window.matchMedia = originalMatchMedia;
     }
   });
+
+  it("mantém uma única tabela por mês de referência em ordem cronológica mesmo com vencimentos intercalados ou outra ordenação (Spec 031 / US-3)", async () => {
+    const user = userEvent.setup();
+    const interleavedBills: BillWithCategory[] = [
+      {
+        ...sampleBills[1]!,
+        id: "b-dec-late",
+        description: "Robsão",
+        amount_cents: 10000,
+        reference_month: "2026-12-01",
+        due_date: "2026-12-28",
+      },
+      {
+        ...sampleBills[1]!,
+        id: "b-oct-dec-due",
+        description: "Gás encanado",
+        amount_cents: 2122,
+        reference_month: "2026-10-01",
+        due_date: "2026-12-10",
+      },
+      {
+        ...sampleBills[1]!,
+        id: "b-nov-dec-due",
+        description: "Água",
+        amount_cents: 16927,
+        reference_month: "2026-11-01",
+        due_date: "2026-12-07",
+      },
+      {
+        ...sampleBills[1]!,
+        id: "b-dec-early",
+        description: "Aluguel",
+        amount_cents: 77100,
+        reference_month: "2026-12-01",
+        due_date: "2026-12-05",
+      },
+      {
+        ...sampleBills[1]!,
+        id: "b-oct-nov-due",
+        description: "Energia Outubro",
+        amount_cents: 15000,
+        reference_month: "2026-10-01",
+        due_date: "2026-11-10",
+      },
+    ];
+    mockedBillsApi.listBills.mockResolvedValue(interleavedBills);
+
+    renderPage();
+
+    expect(await screen.findByText("Gás encanado")).toBeInTheDocument();
+
+    // Deve haver exatamente 3 tabelas (Dezembro, Novembro e Outubro), sem cabeçalhos duplicados
+    const monthHeadings = screen.getAllByRole("heading", { level: 2 }).map((el) => el.textContent);
+    expect(monthHeadings).toEqual([
+      "-- Dezembro 2026 --",
+      "-- Novembro 2026 --",
+      "-- Outubro 2026 --",
+    ]);
+
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(3);
+
+    const decRows = within(tables[0]!).getAllByRole("row").slice(1);
+    expect(decRows).toHaveLength(2);
+    expect(within(decRows[0]!).getByText("Robsão")).toBeInTheDocument();
+    expect(within(decRows[1]!).getByText("Aluguel")).toBeInTheDocument();
+
+    const novRows = within(tables[1]!).getAllByRole("row").slice(1);
+    expect(novRows).toHaveLength(1);
+    expect(within(novRows[0]!).getByText("Água")).toBeInTheDocument();
+
+    const octRows = within(tables[2]!).getAllByRole("row").slice(1);
+    expect(octRows).toHaveLength(2);
+    expect(within(octRows[0]!).getByText("Gás encanado")).toBeInTheDocument();
+    expect(within(octRows[1]!).getByText("Energia Outubro")).toBeInTheDocument();
+
+    // Ordenar por Valor crescente mantém os 3 grupos mensais intactos e ordena linhas dentro de cada mês
+    await user.click(screen.getAllByRole("button", { name: /^valor$/i })[0]!);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((el) => el.textContent)).toEqual([
+      "-- Dezembro 2026 --",
+      "-- Novembro 2026 --",
+      "-- Outubro 2026 --",
+    ]);
+
+    // Ordenar por Valor decrescente coloca Aluguel (771,00) antes de Robsão (100,00) em Dezembro
+    await user.click(screen.getAllByRole("button", { name: /^valor$/i })[0]!);
+    const decRowsDesc = within(screen.getAllByRole("table")[0]!).getAllByRole("row").slice(1);
+    expect(within(decRowsDesc[0]!).getByText("Aluguel")).toBeInTheDocument();
+    expect(within(decRowsDesc[1]!).getByText("Robsão")).toBeInTheDocument();
+
+    // Ordenar por Mês Ref. crescente inverte a ordem dos grupos mensais
+    await user.click(screen.getAllByRole("button", { name: /^mês ref\.$/i })[0]!);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((el) => el.textContent)).toEqual([
+      "-- Outubro 2026 --",
+      "-- Novembro 2026 --",
+      "-- Dezembro 2026 --",
+    ]);
+  });
 });
