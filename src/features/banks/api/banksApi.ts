@@ -1,5 +1,5 @@
-import type { PostgrestError } from "@supabase/supabase-js";
 import { bankSchema, type BankInput } from "@/features/banks/schemas/bankSchema";
+import { mapPostgrestError } from "@/lib/apiError";
 import { getSupabase } from "@/lib/supabase";
 
 export type Bank = {
@@ -19,11 +19,11 @@ export type Bank = {
 const BANK_SELECT =
   "id, user_id, name, has_debit_account, agency, account_number, has_credit_card, credit_card_label, credit_card_due_day, created_at, updated_at";
 
-function toPortugueseBankError(error: PostgrestError): Error {
-  if (error.code === "23514") {
-    return new Error("Dados inválidos para o banco. Verifique agência, conta e vencimento.");
-  }
-  return new Error("Não foi possível concluir a operação no banco. Tente novamente.");
+function toPortugueseBankError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível concluir a operação no banco. Tente novamente.",
+    check: "Dados inválidos para o banco. Verifique agência, conta e vencimento.",
+  });
 }
 
 export async function listBanks(): Promise<Bank[]> {

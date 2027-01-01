@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { parseNfeUrl } from "@/features/bills/api/nfeApi";
 import { QrCodeScannerModal } from "@/features/bills/components/QrCodeScannerModal";
+import type { DraftSubItem } from "@/features/bills/lib/supermarketItems";
 import {
   BILL_ITEM_CATEGORIES,
   BILL_ITEM_CATEGORY_LABELS,
@@ -12,21 +14,11 @@ import {
   SUPERMARKET_PAYMENT_LABELS,
   SUPERMARKET_PAYMENT_METHODS,
   type BillItemCategory,
-  type BillItemInput,
   type BillItemUnit,
   type SupermarketPaymentMethod,
 } from "@/features/bills/schemas/billItemSchema";
-import { formatBRL, parseBRLToCents } from "@/lib/money";
-
-export interface DraftSubItem {
-  localId: string;
-  description: string;
-  item_category: BillItemCategory;
-  quantityText: string;
-  unit: BillItemUnit;
-  unitPriceText: string;
-  totalText: string;
-}
+import { getFriendlyErrorMessage } from "@/lib/apiError";
+import { centsToBRInput, formatBRL, parseBRLToCents } from "@/lib/money";
 
 interface Props {
   supermarketPayment: SupermarketPaymentMethod;
@@ -48,32 +40,6 @@ let itemCounter = 0;
 function nextItemId(): string {
   itemCounter += 1;
   return `sub-${itemCounter}`;
-}
-
-function centsToBrText(cents: number): string {
-  const intPart = Math.trunc(cents / 100);
-  const decPart = String(Math.abs(cents % 100)).padStart(2, "0");
-  return `${intPart},${decPart}`;
-}
-
-export function draftSubItemsToInputs(items: DraftSubItem[]): BillItemInput[] {
-  const result: BillItemInput[] = [];
-  for (const item of items) {
-    const desc = item.description.trim();
-    const qty = Number(item.quantityText.replace(",", "."));
-    const unitCents = parseBRLToCents(item.unitPriceText);
-    const totalCents = parseBRLToCents(item.totalText);
-    if (!desc || !Number.isFinite(qty) || qty <= 0 || !unitCents || !totalCents) continue;
-    result.push({
-      description: desc,
-      item_category: item.item_category,
-      quantity: qty,
-      unit: item.unit,
-      unit_price_cents: unitCents,
-      total_cents: totalCents,
-    });
-  }
-  return result;
 }
 
 export function SupermarketItemsSection({
@@ -100,32 +66,15 @@ export function SupermarketItemsSection({
     setNfeError(null);
     setIsImportingNfe(true);
     try {
-      const response = await fetch("/api/nfe/parse", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-        },
-        body: JSON.stringify({ url: targetUrl }),
-      });
-      const data = (await response.json()) as {
-        error?: string;
-        marketName?: string | null;
-        issuedDate?: string | null;
-        totalCents?: number | null;
-        items?: BillItemInput[];
-      };
-      if (!response.ok) {
-        throw new Error(data.error ?? "Não foi possível importar a NF-e.");
-      }
+      const data = await parseNfeUrl(targetUrl, session?.access_token);
 
       onNfeImported({
-        marketName: data.marketName ?? null,
-        issuedDate: data.issuedDate ?? null,
-        totalCents: data.totalCents ?? null,
+        marketName: data.marketName,
+        issuedDate: data.issuedDate,
+        totalCents: data.totalCents,
       });
 
-      if (Array.isArray(data.items) && data.items.length > 0) {
+      if (data.items.length > 0) {
         onItemsChange(
           data.items.map((item) => ({
             localId: nextItemId(),
@@ -133,13 +82,13 @@ export function SupermarketItemsSection({
             item_category: item.item_category,
             quantityText: String(item.quantity).replace(".", ","),
             unit: item.unit,
-            unitPriceText: centsToBrText(item.unit_price_cents),
-            totalText: centsToBrText(item.total_cents),
+            unitPriceText: centsToBRInput(item.unit_price_cents),
+            totalText: centsToBRInput(item.total_cents),
           })),
         );
       }
     } catch (err) {
-      setNfeError(err instanceof Error ? err.message : "Erro ao importar NF-e.");
+      setNfeError(getFriendlyErrorMessage(err, "Erro ao importar NF-e."));
     } finally {
       setIsImportingNfe(false);
     }
@@ -169,7 +118,7 @@ export function SupermarketItemsSection({
           const qty = Number(next.quantityText.replace(",", "."));
           const unitCents = parseBRLToCents(next.unitPriceText);
           if (Number.isFinite(qty) && qty > 0 && unitCents) {
-            next.totalText = centsToBrText(Math.max(1, Math.round(qty * unitCents)));
+            next.totalText = centsToBRInput(Math.max(1, Math.round(qty * unitCents)));
           }
         }
         return next;

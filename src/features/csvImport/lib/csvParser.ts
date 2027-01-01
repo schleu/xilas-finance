@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import type { Bank } from "@/features/banks/api/banksApi";
 import {
   buildBillDuplicateKey,
@@ -283,25 +282,6 @@ export function csvTextToMatrix(text: string): unknown[][] {
   return lines.map((line) => parseCsvLine(line, delimiter));
 }
 
-export function workbookBufferToMatrix(buffer: ArrayBuffer): unknown[][] {
-  const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
-  const firstSheetName = workbook.SheetNames[0];
-  if (!firstSheetName) return [];
-  const sheet = workbook.Sheets[firstSheetName];
-  if (!sheet) return [];
-  const rawRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    raw: true,
-    defval: "",
-  });
-  return rawRows.filter((row) => {
-    const nonEmpty = row.some((cell) => sanitizeCellValue(cell).length > 0);
-    if (!nonEmpty) return false;
-    const firstCell = sanitizeCellValue(row[0]);
-    return !firstCell.startsWith("#");
-  });
-}
-
 export function decodeCsvBuffer(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   try {
@@ -313,10 +293,10 @@ export function decodeCsvBuffer(buffer: ArrayBuffer): string {
 
 export async function readSpreadsheetFile(file: File): Promise<unknown[][]> {
   const name = file.name.toLowerCase();
-  const buffer = await file.arrayBuffer();
-  if (name.endsWith(".xls") || name.endsWith(".xlsx")) {
-    return workbookBufferToMatrix(buffer);
+  if (!name.endsWith(".csv")) {
+    throw new Error("Formato não suportado. Envie um arquivo CSV (.csv).");
   }
+  const buffer = await file.arrayBuffer();
   return csvTextToMatrix(decodeCsvBuffer(buffer));
 }
 

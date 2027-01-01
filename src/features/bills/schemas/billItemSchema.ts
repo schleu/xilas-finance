@@ -52,11 +52,6 @@ export const BILL_ENTRY_TYPE_LABELS: Record<BillEntryType, string> = {
   other: "Outro",
 };
 
-const isoDateOptional = z
-  .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Informe uma data válida."), z.literal(""), z.null()])
-  .optional()
-  .transform((value) => (value ? value : null));
-
 export const billItemSchema = z.object({
   description: z
     .string()
@@ -83,24 +78,6 @@ export const billItemSchema = z.object({
 });
 
 export type BillItemInput = z.output<typeof billItemSchema>;
-
-export const billPurchaseEntrySchema = z.object({
-  item_type: z.enum(BILL_ENTRY_TYPES).default("store"),
-  description: z
-    .string()
-    .trim()
-    .min(1, "Informe a descrição da compra.")
-    .max(160, "Máximo de 160 caracteres."),
-  purchase_date: isoDateOptional,
-  total_cents: z
-    .number()
-    .int("Valor total deve estar em centavos inteiros.")
-    .positive("Valor total deve ser maior que zero."),
-  nfe_url: z.string().trim().nullable().optional(),
-  products: z.array(billItemSchema).default([]),
-});
-
-export type BillPurchaseEntryInput = z.output<typeof billPurchaseEntrySchema>;
 
 const SUPERMARKET_KEYWORDS = ["supermercado", "mercado", "padaria"];
 

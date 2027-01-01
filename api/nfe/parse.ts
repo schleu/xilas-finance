@@ -1,5 +1,7 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { createUserSupabase as defaultCreateUserSupabase, extractBearerToken } from "../_auth.js";
+import { createPostgresRateLimiter, type ApiRateLimiter } from "../_rateLimit.js";
 import {
   buildSefazCeApiRequest,
   NfeParseError,
@@ -22,33 +24,25 @@ const bodySchema = z.object({
   url: z.string().trim().url("Informe uma URL válida."),
 });
 
-function extractBearerToken(headers: Record<string, string | string[] | undefined>): string | null {
-  const raw = headers.authorization ?? headers.Authorization;
-  const header = Array.isArray(raw) ? raw[0] : raw;
-  if (!header) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1]?.trim() || null;
-}
+const defaultNfeRateLimiter = createPostgresRateLimiter({ action: "nfe_parse" });
 
-function defaultCreateUserSupabase(jwt: string): SupabaseClient {
-  const url = process.env.FINANCE_SUPABASE_URL ?? process.env.VITE_FINANCE_SUPABASE_URL;
-  const anonKey =
-    process.env.FINANCE_SUPABASE_ANON_KEY ?? process.env.VITE_FINANCE_SUPABASE_ANON_KEY;
-  if (!url || !anonKey) {
-    throw new Error("Configuração Supabase ausente no servidor.");
+function parseRequestBody(body: unknown): unknown {
+  if (typeof body !== "string") return body;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
   }
-  return createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${jwt}` } },
-  });
 }
 
 export function createNfeParseHandler(deps?: {
   createUserSupabase?: (jwt: string) => SupabaseClient;
   fetchFn?: typeof fetch;
+  rateLimiter?: ApiRateLimiter;
 }) {
   const createUserSupabase = deps?.createUserSupabase ?? defaultCreateUserSupabase;
   const fetchFn = deps?.fetchFn ?? fetch;
+  const rateLimiter = deps?.rateLimiter ?? defaultNfeRateLimiter;
 
   return async function handler(req: NfeHttpRequest, res: NfeHttpResponse): Promise<void> {
     if (req.method !== "POST") {
@@ -76,7 +70,16 @@ export function createNfeParseHandler(deps?: {
       return;
     }
 
-    const parsedBody = bodySchema.safeParse(req.body);
+    const limit = await rateLimiter.check(`nfe:${userData.user.id}`, supabase);
+    if (!limit.allowed) {
+      res.status(429).json({
+        error: "Você atingiu o limite de importações de NFC-e por hora. Tente novamente mais tarde.",
+        code: "RATE_LIMITED",
+      });
+      return;
+    }
+
+    const parsedBody = bodySchema.safeParse(parseRequestBody(req.body));
     if (!parsedBody.success) {
       res.status(400).json({ error: "Informe uma URL válida da NF-e/NFC-e." });
       return;
@@ -151,6 +154,13 @@ export function createNfeParseHandler(deps?: {
     } catch (err) {
       if (err instanceof NfeParseError) {
         res.status(err.statusCode).json({ error: err.message, code: err.code });
+        return;
+      }
+      if (err instanceof Error && err.name === "AbortError") {
+        res.status(504).json({
+          error: "A consulta à SEFAZ demorou demais. Tente novamente em instantes.",
+          code: "FETCH_FAILED",
+        });
         return;
       }
       res.status(502).json({

@@ -1,10 +1,10 @@
-import type { PostgrestError } from "@supabase/supabase-js";
 import {
   incomeSchema,
   incomeTypeSchema,
   type IncomeInput,
   type IncomeNature,
 } from "@/features/incomes/schemas/incomeSchema";
+import { mapPostgrestError } from "@/lib/apiError";
 import { monthRange } from "@/lib/dates";
 import { getSupabase } from "@/lib/supabase";
 
@@ -49,14 +49,12 @@ type RawIncomeRow = Income & {
 const INCOME_SELECT =
   "id, user_id, description, amount_cents, received_date, nature, income_type_id, bank_id, created_at, updated_at, income_types(name), banks(name)";
 
-function toPortugueseIncomeError(error: PostgrestError): Error {
-  if (error.code === "23505") {
-    return new Error("Já existe um tipo de renda com este nome.");
-  }
-  if (error.code === "23503") {
-    return new Error("Tipo de renda em uso ou inválido.");
-  }
-  return new Error("Não foi possível concluir a operação na renda. Tente novamente.");
+function toPortugueseIncomeError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível concluir a operação na renda. Tente novamente.",
+    unique: "Já existe um tipo de renda com este nome.",
+    foreignKey: "Tipo de renda em uso ou inválido.",
+  });
 }
 
 export async function listIncomeTypes(): Promise<IncomeType[]> {

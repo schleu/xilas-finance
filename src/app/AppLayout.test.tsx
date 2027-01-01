@@ -41,7 +41,6 @@ function renderLayout(initialPath = "/despesas") {
               <Route path="/" element={<div>Página inicial</div>} />
               <Route path="/despesas" element={<div>Página despesas</div>} />
               <Route path="/rendas" element={<div>Página rendas</div>} />
-              <Route path="/chat" element={<div>Página chat</div>} />
               <Route path="/configuracoes" element={<div>Página configurações</div>} />
             </Route>
           </Routes>
@@ -103,7 +102,7 @@ describe("AppLayout (011-layout-navigation-and-homepage / US-1)", () => {
 
     const desktopNav = screen.getByRole("navigation", { name: /navegação principal/i });
     const links = within(desktopNav).getAllByRole("link");
-    expect(links).toHaveLength(5);
+    expect(links).toHaveLength(4);
     for (const link of links) {
       expect(link.querySelector("svg")).not.toBeNull();
     }

@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 
 export function ProtectedRoute() {
-  const { session, isLoading, needsPasswordSetup } = useAuth();
+  const { session, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -17,10 +17,6 @@ export function ProtectedRoute() {
 
   if (!session) {
     return <Navigate to="/login" state={{ from: location }} replace />;
-  }
-
-  if (needsPasswordSetup && location.pathname !== "/definir-senha") {
-    return <Navigate to="/definir-senha" replace />;
   }
 
   return <Outlet />;

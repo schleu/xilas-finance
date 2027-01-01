@@ -102,7 +102,7 @@ describe("CsvImportDialog (010 / bulk insert consistency)", () => {
       });
     }
 
-    const input = screen.getByLabelText(/arquivo \(csv, xls ou xlsx\)/i);
+    const input = screen.getByLabelText(/arquivo csv/i);
     await user.upload(input, file);
 
     const confirmBtn = await screen.findByRole("button", { name: /confirmar importação \(8\)/i });

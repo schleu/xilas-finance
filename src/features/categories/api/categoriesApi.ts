@@ -1,4 +1,4 @@
-import type { PostgrestError } from "@supabase/supabase-js";
+import { mapPostgrestError } from "@/lib/apiError";
 import { getSupabase } from "@/lib/supabase";
 
 export type Category = {
@@ -9,16 +9,13 @@ export type Category = {
   created_at: string;
 };
 
-function toPortugueseCategoryError(error: PostgrestError): Error {
-  if (error.code === "23505") {
-    return new Error("Já existe uma categoria com este nome.");
-  }
-  if (error.code === "23503") {
-    return new Error(
+function toPortugueseCategoryError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível concluir a operação de categoria. Tente novamente.",
+    unique: "Já existe uma categoria com este nome.",
+    foreignKey:
       "Esta categoria está em uso. Escolha outra categoria para reatribuir as contas antes de excluir.",
-    );
-  }
-  return new Error("Não foi possível concluir a operação de categoria. Tente novamente.");
+  });
 }
 
 export async function listCategories(): Promise<Category[]> {

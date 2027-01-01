@@ -1,4 +1,3 @@
-import type { PostgrestError } from "@supabase/supabase-js";
 import {
   billSchema,
   todayIsoFortaleza,
@@ -6,6 +5,7 @@ import {
   type BillStatus,
   type PaymentType,
 } from "@/features/bills/schemas/billSchema";
+import { mapPostgrestError } from "@/lib/apiError";
 import { getSupabase } from "@/lib/supabase";
 
 export type Bill = {
@@ -65,14 +65,12 @@ function mapBillRow(row: RawBillRow): BillWithCategory {
   };
 }
 
-function toPortugueseBillError(error: PostgrestError): Error {
-  if (error.code === "23514") {
-    return new Error("Dados inválidos para a conta. Verifique os campos obrigatórios.");
-  }
-  if (error.code === "23503") {
-    return new Error("Categoria inválida. Escolha uma categoria existente.");
-  }
-  return new Error("Não foi possível concluir a operação na conta. Tente novamente.");
+function toPortugueseBillError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível concluir a operação na conta. Tente novamente.",
+    check: "Dados inválidos para a conta. Verifique os campos obrigatórios.",
+    foreignKey: "Categoria inválida. Escolha uma categoria existente.",
+  });
 }
 
 export async function listBills(filters: BillFilters = {}): Promise<BillWithCategory[]> {

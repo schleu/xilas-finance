@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { formatMonthsTooltip, PeriodFilter } from "./period-filter";
+import { PeriodFilter } from "./period-filter";
+import { formatMonthsTooltip } from "./period-filter-utils";
 
 describe("PeriodFilter (Spec 029 / US-2)", () => {
   it("formata tooltip no singular (1 mês) e plural (x meses)", () => {

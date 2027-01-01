@@ -53,10 +53,9 @@ Código que diverge da spec é um bug do código **ou** da spec. Nunca altere a 
 
 - Implementar sem tarefa, ou várias tarefas num único PR.
 - Usar `float` para dinheiro (use centavos inteiros: `src/lib/money.ts`).
-- Expor `service_role` ou chaves de LLM no cliente; usar prefixo `VITE_` em segredo.
+- Expor `service_role` ou tokens de servidor no cliente; usar prefixo `VITE_` em segredo.
 - Criar/alterar tabela sem RLS e sem teste de isolamento entre usuários.
-- Registrar em log, ou enviar ao LLM, banco/agência/conta do usuário.
-- Gravar dados a partir do chatbot sem confirmação explícita do usuário.
+- Registrar em log banco/agência/conta do usuário.
 - Commitar `.env`, chaves ou dados reais.
 - Desativar testes, lint ou `check:specs` para passar o CI.
 
@@ -77,7 +76,7 @@ specs/                 constitution.md, README.md, _templates/, NNN-feature/{spe
 src/app/               rotas, layout, providers
 src/features/<nome>/   components, hooks, api, schemas (uma pasta por feature)
 src/lib/               supabase, money (centavos), dates, utils
-api/                   Vercel Functions (chat)
+api/                   Vercel Functions (nfe/parse, helpers compartilhados _auth/_rateLimit)
 supabase/migrations/   schema, RLS, funções, cron (versionadas)
 scripts/check-specs.mjs  verificador de SDD (roda no CI)
 ```
@@ -86,6 +85,6 @@ scripts/check-specs.mjs  verificador de SDD (roda no CI)
 
 - Código, nomes e commits em **inglês**; textos da interface em **pt-BR**.
 - Commits: Conventional Commits com a tarefa, ex.: `feat(bills): add bill form (T-10)`.
-- Validação com Zod, um schema por entidade, reutilizado em formulário, API e ferramentas do chat.
+- Validação com Zod, um schema por entidade, reutilizado em formulário e API.
 - Componentes de UI: shadcn/ui (`npx shadcn@latest add <componente>`), Tailwind.
 - Uma tarefa = um PR pequeno.

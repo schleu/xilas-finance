@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
+import { InMemorySlidingWindowLimiter } from "../_rateLimit";
 import { createNfeParseHandler, type NfeHttpResponse } from "./parse";
 
 function createMockSupabase(): SupabaseClient {
@@ -50,7 +51,86 @@ const SEFAZ_CE_XML_FRAGMENT = `
 </div>
 `;
 
-describe("POST /api/nfe/parse — SEFAZ-CE ShowNFCe.html (007 / US-4)", () => {
+describe("POST /api/nfe/parse", () => {
+  it("rejeita com 401 quando token Bearer está ausente", async () => {
+    const handler = createNfeParseHandler({
+      createUserSupabase: () => createMockSupabase(),
+      rateLimiter: new InMemorySlidingWindowLimiter(10, 60_000),
+    });
+
+    const { res, getStatus } = createMockRes();
+    await handler({ method: "POST", headers: {}, body: { url: "https://example.com" } }, res);
+    expect(getStatus()).toBe(401);
+  });
+
+  it("rejeita com 429 quando o rate limit é excedido e repassa o cliente Supabase autenticado", async () => {
+    const supabase = createMockSupabase();
+    const checkMock = vi.fn().mockResolvedValue({ allowed: false, remaining: 0, resetAtMs: 0 });
+    const handler = createNfeParseHandler({
+      createUserSupabase: () => supabase,
+      rateLimiter: {
+        check: checkMock,
+      },
+    });
+
+    const { res, getStatus, getBody } = createMockRes();
+    await handler(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer valid-jwt" },
+        body: {
+          url: "http://nfce.sefaz.ce.gov.br/pages/ShowNFCe.html?p=23261106057223052996650260000235271260997020|3|1",
+        },
+      },
+      res,
+    );
+    expect(checkMock).toHaveBeenCalledWith("nfe:user-1", supabase);
+    expect(getStatus()).toBe(429);
+    expect(getBody()).toMatchObject({ code: "RATE_LIMITED" });
+  });
+
+  it("rejeita com 400 quando URL é inválida", async () => {
+    const handler = createNfeParseHandler({
+      createUserSupabase: () => createMockSupabase(),
+      rateLimiter: new InMemorySlidingWindowLimiter(10, 60_000),
+    });
+
+    const { res, getStatus } = createMockRes();
+    await handler(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer valid-jwt" },
+        body: JSON.stringify({ url: "not-a-url" }),
+      },
+      res,
+    );
+    expect(getStatus()).toBe(400);
+  });
+
+  it("retorna 504 quando a consulta à SEFAZ sofre timeout (AbortError)", async () => {
+    const abortErr = new Error("aborted");
+    abortErr.name = "AbortError";
+    const handler = createNfeParseHandler({
+      createUserSupabase: () => createMockSupabase(),
+      rateLimiter: new InMemorySlidingWindowLimiter(10, 60_000),
+      fetchFn: vi.fn().mockRejectedValue(abortErr),
+    });
+
+    const { res, getStatus, getBody } = createMockRes();
+    await handler(
+      {
+        method: "POST",
+        headers: { authorization: "Bearer valid-jwt" },
+        body: {
+          url: "http://nfce.sefaz.ce.gov.br/pages/ShowNFCe.html?p=23261106057223052996650260000235271260997020|3|1",
+        },
+      },
+      res,
+    );
+    expect(getStatus()).toBe(504);
+    expect(getBody()).toMatchObject({ code: "FETCH_FAILED" });
+  });
+
   it("consulta a API JSON qrcodev3 da SEFAZ-CE ao receber link ShowNFCe.html com pipes", async () => {
     const fetchFn = vi.fn().mockResolvedValue({
       ok: true,
@@ -61,6 +141,7 @@ describe("POST /api/nfe/parse — SEFAZ-CE ShowNFCe.html (007 / US-4)", () => {
 
     const handler = createNfeParseHandler({
       createUserSupabase: () => createMockSupabase(),
+      rateLimiter: new InMemorySlidingWindowLimiter(10, 60_000),
       fetchFn,
     });
 
@@ -113,6 +194,7 @@ describe("POST /api/nfe/parse — SEFAZ-CE ShowNFCe.html (007 / US-4)", () => {
 
     const handler = createNfeParseHandler({
       createUserSupabase: () => createMockSupabase(),
+      rateLimiter: new InMemorySlidingWindowLimiter(10, 60_000),
       fetchFn,
     });
 

@@ -1,10 +1,11 @@
-import { getSupabase } from "@/lib/supabase";
 import {
   billPresetSchema,
   type BillPresetIconName,
   type BillPresetInput,
 } from "@/features/bills/schemas/billPresetSchema";
 import type { PaymentType } from "@/features/bills/schemas/billSchema";
+import { mapPostgrestError } from "@/lib/apiError";
+import { getSupabase } from "@/lib/supabase";
 
 export interface BillPresetRecord {
   id: string;
@@ -23,6 +24,14 @@ export interface BillPresetRecord {
 const COLUMNS =
   "id, user_id, label, icon, description, company, category_id, payment_type, is_default, created_at, updated_at";
 
+function toPresetError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível concluir a operação no modelo pré-definido. Tente novamente.",
+    unique: "Já existe um modelo pré-definido com este nome.",
+    foreignKey: "Categoria inválida para o modelo pré-definido.",
+  });
+}
+
 export async function listBillPresets(): Promise<BillPresetRecord[]> {
   const { data, error } = await getSupabase()
     .from("bill_presets")
@@ -31,7 +40,7 @@ export async function listBillPresets(): Promise<BillPresetRecord[]> {
     .order("label", { ascending: true });
 
   if (error) {
-    throw new Error(error.message);
+    throw toPresetError(error);
   }
   return (data ?? []) as BillPresetRecord[];
 }
@@ -53,10 +62,7 @@ export async function createBillPreset(input: BillPresetInput): Promise<BillPres
     .single();
 
   if (error) {
-    if (error.code === "23505") {
-      throw new Error("Já existe um modelo pré-definido com este nome.");
-    }
-    throw new Error(error.message);
+    throw toPresetError(error);
   }
   return data as BillPresetRecord;
 }
@@ -82,10 +88,7 @@ export async function updateBillPreset(
     .single();
 
   if (error) {
-    if (error.code === "23505") {
-      throw new Error("Já existe um modelo pré-definido com este nome.");
-    }
-    throw new Error(error.message);
+    throw toPresetError(error);
   }
   return data as BillPresetRecord;
 }
@@ -93,6 +96,6 @@ export async function updateBillPreset(
 export async function deleteBillPreset(id: string): Promise<void> {
   const { error } = await getSupabase().from("bill_presets").delete().eq("id", id);
   if (error) {
-    throw new Error(error.message);
+    throw toPresetError(error);
   }
 }

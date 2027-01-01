@@ -38,6 +38,7 @@ import type { IncomeType } from "@/features/incomes/api/incomesApi";
 import { INCOMES_QUERY_KEY } from "@/features/incomes/hooks/useIncomes";
 import type { IncomeInput } from "@/features/incomes/schemas/incomeSchema";
 import type { Store } from "@/features/stores/api/storesApi";
+import { getFriendlyErrorMessage, mapPostgrestError } from "@/lib/apiError";
 import { getSupabase } from "@/lib/supabase";
 
 type Props =
@@ -144,10 +145,15 @@ export function CsvImportDialog(props: Props) {
         }
       }
       setHasParsed(true);
-    } catch {
+    } catch (err) {
       setPreviewRows([]);
       setValidRows([]);
-      setFileError("Não foi possível ler o arquivo. Envie um arquivo CSV, XLS ou XLSX válido.");
+      setFileError(
+        getFriendlyErrorMessage(
+          err,
+          "Não foi possível ler o arquivo. Envie um arquivo CSV válido.",
+        ),
+      );
       setHasParsed(true);
     }
   };
@@ -160,7 +166,12 @@ export function CsvImportDialog(props: Props) {
       const table = isBills ? "bills" : "incomes";
       const { data, error } = await getSupabase().from(table).insert(validRows).select("id");
       if (error) {
-        throw new Error(error.message);
+        throw mapPostgrestError(error, {
+          fallback: "Não foi possível concluir a importação. Tente novamente.",
+          unique: "Um ou mais registros já existem no sistema.",
+          foreignKey: "Categoria, loja ou banco inválido em uma das linhas.",
+          check: "Um ou mais registros possuem dados inválidos.",
+        });
       }
       const insertedCount = Array.isArray(data) ? data.length : validRows.length;
       void queryClient.invalidateQueries({
@@ -197,19 +208,20 @@ export function CsvImportDialog(props: Props) {
         <DialogHeader>
           <DialogTitle>Importar {isBills ? "despesas" : "rendas"}</DialogTitle>
           <DialogDescription>
-            Envie um arquivo CSV, XLS ou XLSX. Os dados são higienizados automaticamente (datas em{" "}
-            <code>dd/mm/yyyy</code>) e eventuais erros são sinalizados diretamente na tabela abaixo.
+            Envie um arquivo CSV (<code>.csv</code>). Os dados são higienizados automaticamente
+            (datas em <code>dd/mm/yyyy</code>) e eventuais erros são sinalizados diretamente na
+            tabela abaixo.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex-1 space-y-1.5">
-              <Label htmlFor="csv-upload-input">Arquivo (CSV, XLS ou XLSX)</Label>
+              <Label htmlFor="csv-upload-input">Arquivo CSV (.csv)</Label>
               <Input
                 id="csv-upload-input"
                 type="file"
-                accept=".csv,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                accept=".csv,text/csv"
                 onChange={(e) => void handleFileChange(e)}
               />
             </div>

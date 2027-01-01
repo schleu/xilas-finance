@@ -21,23 +21,15 @@ import {
   type LoginInput,
   type ResetPasswordInput,
 } from "@/features/auth/schemas/authSchemas";
-import { loginDemoWithInvite, registerWithInvite } from "@/features/invites/api/invitesApi";
-import { getFriendlyErrorMessage } from "@/features/invites/schemas/inviteSchemas";
+import { getFriendlyErrorMessage } from "@/lib/apiError";
 
-type Mode = "login" | "reset" | "invite";
+type Mode = "login" | "reset";
 
 export function LoginPage() {
-  const { session, isLoading, needsPasswordSetup, signIn, requestPasswordReset } = useAuth();
+  const { session, isLoading, signIn, requestPasswordReset } = useAuth();
   const location = useLocation();
   const [mode, setMode] = useState<Mode>("login");
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [showInvitePassword, setShowInvitePassword] = useState(false);
-  const [showRegisterFields, setShowRegisterFields] = useState(false);
-  const [inviteCode, setInviteCode] = useState("");
-  const [inviteName, setInviteName] = useState("");
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [invitePassword, setInvitePassword] = useState("");
-  const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
 
@@ -64,8 +56,7 @@ export function LoginPage() {
   if (session) {
     const fromPathname =
       (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/";
-    const target = needsPasswordSetup ? "/definir-senha" : fromPathname;
-    return <Navigate to={target} replace />;
+    return <Navigate to={fromPathname} replace />;
   }
 
   const handleLogin = loginForm.handleSubmit(async (values) => {
@@ -89,56 +80,9 @@ export function LoginPage() {
     }
   });
 
-  const handleInviteDemoLogin = async () => {
-    setFormError(null);
-    setIsSubmittingInvite(true);
-    try {
-      await loginDemoWithInvite(inviteCode);
-    } catch (error) {
-      setFormError(
-        getFriendlyErrorMessage(error, "Não foi possível validar o código de convite."),
-      );
-    } finally {
-      setIsSubmittingInvite(false);
-    }
-  };
-
-  const handleInviteRegister = async () => {
-    setFormError(null);
-    if (!showRegisterFields) {
-      setShowRegisterFields(true);
-      return;
-    }
-    setIsSubmittingInvite(true);
-    try {
-      await registerWithInvite({
-        code: inviteCode,
-        display_name: inviteName,
-        email: inviteEmail,
-        password: invitePassword,
-      });
-    } catch (error) {
-      setFormError(
-        getFriendlyErrorMessage(error, "Não foi possível criar a conta com este convite."),
-      );
-    } finally {
-      setIsSubmittingInvite(false);
-    }
-  };
-
-  const handleInviteFormSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (showRegisterFields) {
-      void handleInviteRegister();
-    } else {
-      void handleInviteDemoLogin();
-    }
-  };
-
   const switchMode = (nextMode: Mode) => {
     setFormError(null);
     setResetSent(false);
-    setShowRegisterFields(false);
     setMode(nextMode);
   };
 
@@ -151,9 +95,7 @@ export function LoginPage() {
               <CardTitle>
                 <h1 className="text-xl font-semibold">Entrar no Xilas Finance</h1>
               </CardTitle>
-              <CardDescription>
-                Acesso restrito a pessoas convidadas por e-mail.
-              </CardDescription>
+              <CardDescription>Acesse sua conta para gerenciar suas finanças.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleLogin} className="space-y-4" noValidate>
@@ -189,7 +131,7 @@ export function LoginPage() {
                       aria-label={showLoginPassword ? "Ocultar senha" : "Mostrar senha"}
                       aria-pressed={showLoginPassword}
                       onClick={() => setShowLoginPassword((prev) => !prev)}
-                      className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md"
+                      className="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {showLoginPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -220,116 +162,9 @@ export function LoginPage() {
                 </Button>
               </form>
             </CardContent>
-            <CardFooter className="flex flex-row items-center justify-between gap-2">
-              <Button type="button" variant="link" className="px-1" onClick={() => switchMode("invite")}>
-                Convite
-              </Button>
-              <Button type="button" variant="link" className="px-1" onClick={() => switchMode("reset")}>
-                Esqueci minha senha
-              </Button>
-            </CardFooter>
-          </>
-        ) : mode === "invite" ? (
-          <>
-            <CardHeader>
-              <CardTitle>
-                <h1 className="text-xl font-semibold">Acesso por convite</h1>
-              </CardTitle>
-              <CardDescription>
-                Informe seu código de convite para entrar como demonstração (&ldquo;Seu Zé&rdquo;)
-                ou criar sua própria conta.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleInviteFormSubmit} className="space-y-4" noValidate>
-                <div className="space-y-1.5">
-                  <Label htmlFor="invite-code">Código de convite</Label>
-                  <Input
-                    id="invite-code"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                    placeholder="Ex.: XILAS-ABCD-1234"
-                  />
-                </div>
-
-                {showRegisterFields && (
-                  <>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="invite-name">Seu nome</Label>
-                      <Input
-                        id="invite-name"
-                        value={inviteName}
-                        onChange={(e) => setInviteName(e.target.value)}
-                        placeholder="Ex.: Maria Silva"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="invite-email">E-mail</Label>
-                      <Input
-                        id="invite-email"
-                        type="email"
-                        value={inviteEmail}
-                        onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="voce@exemplo.com"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="invite-password">Senha (mínimo 8 caracteres)</Label>
-                      <div className="relative">
-                        <Input
-                          id="invite-password"
-                          type={showInvitePassword ? "text" : "password"}
-                          className="pr-10"
-                          value={invitePassword}
-                          onChange={(e) => setInvitePassword(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          aria-label={showInvitePassword ? "Ocultar senha" : "Mostrar senha"}
-                          aria-pressed={showInvitePassword}
-                          onClick={() => setShowInvitePassword((prev) => !prev)}
-                          className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md"
-                        >
-                          {showInvitePassword ? (
-                            <EyeOff className="h-4 w-4" aria-hidden="true" />
-                          ) : (
-                            <Eye className="h-4 w-4" aria-hidden="true" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {formError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {formError}
-                  </p>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    type="button"
-                    variant={showRegisterFields ? "outline" : "default"}
-                    disabled={isSubmittingInvite}
-                    onClick={() => void handleInviteDemoLogin()}
-                  >
-                    {isSubmittingInvite && !showRegisterFields ? "Entrando..." : "Entrar"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={showRegisterFields ? "default" : "outline"}
-                    disabled={isSubmittingInvite}
-                    onClick={() => void handleInviteRegister()}
-                  >
-                    {isSubmittingInvite && showRegisterFields ? "Criando..." : "Criar conta"}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
             <CardFooter className="justify-center">
-              <Button type="button" variant="link" onClick={() => switchMode("login")}>
-                Voltar para o login
+              <Button type="button" variant="link" onClick={() => switchMode("reset")}>
+                Esqueci minha senha
               </Button>
             </CardFooter>
           </>

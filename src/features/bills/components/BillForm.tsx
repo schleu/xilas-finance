@@ -8,11 +8,11 @@ import { MoneyInput } from "@/components/ui/money-input";
 import type { Bank } from "@/features/banks/api/banksApi";
 import type { Bill, RecurringEditScope } from "@/features/bills/api/billsApi";
 import { StoreAutocomplete } from "@/features/bills/components/StoreAutocomplete";
+import { SupermarketItemsSection } from "@/features/bills/components/SupermarketItemsSection";
 import {
-  SupermarketItemsSection,
   draftSubItemsToInputs,
   type DraftSubItem,
-} from "@/features/bills/components/SupermarketItemsSection";
+} from "@/features/bills/lib/supermarketItems";
 import {
   findDuplicateBill,
   normalizeBillText,

@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 import {
   decodeCsvBuffer,
@@ -6,9 +5,8 @@ import {
   generateIncomesCsvTemplate,
   normalizeDateToBR,
   parseAndValidateBillsCsv,
-  parseAndValidateBillsMatrix,
   parseAndValidateIncomesCsv,
-  workbookBufferToMatrix,
+  readSpreadsheetFile,
 } from "./csvParser";
 
 // Conteúdo fiel ao arquivo file_example/modelo-despesas.csv (incluindo NBSP \u00A0, R$ sem espaço, ponto decimal e status "paga"/"Pago")
@@ -116,21 +114,11 @@ describe("csvParser & spreadsheet import v2 (006 & 010)", () => {
     expect(res.invalidRows).toHaveLength(6);
   });
 
-  it("lê arquivos XLSX com data serial do Excel convertendo para dd/mm/yyyy", () => {
-    const sheet = XLSX.utils.aoa_to_sheet([
-      ["descricao", "empresa", "categoria", "valor", "vencimento", "tipo_pagamento", "status", "banco"],
-      ["Aluguel", "Imob", "Fixa", "1500.50", 46366, "pix", "pendente", ""],
-    ]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, sheet, "Despesas");
-    const arr = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
-
-    const matrix = workbookBufferToMatrix(arr);
-    const res = parseAndValidateBillsMatrix(matrix, { categories });
-    expect(res.validRows).toHaveLength(1);
-    expect(res.rows[0]?.cells.valor).toBe("1500,50");
-    expect(res.rows[0]?.cells.vencimento).toBe("10/12/2026");
-    expect(res.validRows[0]?.due_date).toBe("2026-12-10");
+  it("rejeita arquivos XLSX/XLS não suportados com mensagem clara em pt-BR", async () => {
+    const file = new File(["dummy"], "despesas.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    await expect(readSpreadsheetFile(file)).rejects.toThrow(/formato não suportado.*csv/i);
   });
 
   it("normaliza datas seriais do Excel e formatos ISO/BR para dd/mm/yyyy", () => {

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SAFE_CHAT_BILL_COLUMNS } from "./_llm/tools";
 
 const ROOT = resolve(process.cwd());
 
@@ -19,27 +18,31 @@ function walkFiles(dir: string, extFilter: RegExp): string[] {
   return results;
 }
 
-describe("Revisão de segurança (T-26)", () => {
-  it("todas as tabelas criadas em supabase/migrations têm RLS habilitada", () => {
+describe("Revisão de segurança (Spec 033)", () => {
+  it("todas as tabelas criadas em supabase/migrations (incluindo IF NOT EXISTS) têm RLS habilitada", () => {
     const migrationsDir = join(ROOT, "supabase", "migrations");
     const sqlFiles = walkFiles(migrationsDir, /\.sql$/);
     const fullSql = sqlFiles.map((f) => readFileSync(f, "utf8")).join("\n");
 
-    const createdTables = [...fullSql.matchAll(/create\s+table\s+public\.([a-z0-9_]+)/gi)].map(
-      (m) => m[1]!,
-    );
+    const createdTables = [
+      ...new Set(
+        [...fullSql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)/gi)].map(
+          (m) => m[1]!,
+        ),
+      ),
+    ];
 
-    expect(createdTables.length).toBeGreaterThanOrEqual(4);
+    expect(createdTables.length).toBeGreaterThanOrEqual(8);
     for (const table of createdTables) {
       const rlsRegex = new RegExp(
-        `alter\\s+table\\s+public\\.${table}\\s+enable\\s+row\\s+level\\s+security`,
+        `alter\\s+table\\s+(?:if\\s+exists\\s+)?public\\.${table}\\s+enable\\s+row\\s+level\\s+security`,
         "i",
       );
       expect(fullSql, `Tabela public.${table} deve ter RLS habilitada`).toMatch(rlsRegex);
     }
   });
 
-  it("nenhum segredo (service_role ou chave de LLM) é referenciado no bundle do cliente (src/)", () => {
+  it("nenhum segredo (service_role ou tokens de servidor) é referenciado no bundle do cliente (src/)", () => {
     const srcFiles = walkFiles(join(ROOT, "src"), /\.(ts|tsx)$/).filter(
       (f) => !f.endsWith(".test.ts") && !f.endsWith(".test.tsx"),
     );
@@ -47,8 +50,8 @@ describe("Revisão de segurança (T-26)", () => {
     for (const file of srcFiles) {
       const content = readFileSync(file, "utf8");
       expect(content, `${file} não deve referenciar service_role`).not.toMatch(/service_role/i);
-      expect(content, `${file} não deve referenciar chaves de LLM`).not.toMatch(
-        /(FINANCE_)?LLM_(PRIMARY|FALLBACK)_API_KEY|VITE_(FINANCE_)?LLM_|VITE_(FINANCE_)?SERVICE_ROLE/i,
+      expect(content, `${file} não deve referenciar chaves/tokens de servidor`).not.toMatch(
+        /VITE_.*(SERVICE_ROLE|API_KEY|KEY_SECRET)/i,
       );
     }
   });
@@ -59,13 +62,11 @@ describe("Revisão de segurança (T-26)", () => {
       .split(/\r?\n/)
       .filter((line) => line.trim().startsWith("VITE_"));
     for (const line of viteLines) {
-      expect(line).not.toMatch(/KEY_SECRET|SERVICE_ROLE|LLM_|API_KEY/i);
+      expect(line).not.toMatch(/KEY_SECRET|SERVICE_ROLE|API_KEY/i);
     }
   });
 
-  it("colunas do chatbot não incluem dados bancários sensíveis e nenhum console.log vaza agência/conta", () => {
-    expect(SAFE_CHAT_BILL_COLUMNS).not.toMatch(/\b(bank|agency|account_number)\b/i);
-
+  it("nenhum console.log vaza dados bancários (bank, agency, account_number)", () => {
     const codeFiles = [
       ...walkFiles(join(ROOT, "src"), /\.(ts|tsx)$/),
       ...walkFiles(join(ROOT, "api"), /\.ts$/),

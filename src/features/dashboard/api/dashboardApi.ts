@@ -1,3 +1,4 @@
+import { mapPostgrestError } from "@/lib/apiError";
 import { monthRange } from "@/lib/dates";
 import { getSupabase } from "@/lib/supabase";
 
@@ -15,6 +16,12 @@ interface MonthlySummaryRow {
   overdue_count: number | string;
 }
 
+function toDashboardError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível carregar os dados do painel. Tente novamente.",
+  });
+}
+
 export async function getMonthlySummary(month: string): Promise<MonthlySummary> {
   const { from } = monthRange(month);
   const { data, error } = await getSupabase().rpc("monthly_summary", {
@@ -22,7 +29,7 @@ export async function getMonthlySummary(month: string): Promise<MonthlySummary> 
   });
 
   if (error) {
-    throw new Error(error.message);
+    throw toDashboardError(error);
   }
 
   const rows = (data ?? []) as MonthlySummaryRow[];
@@ -69,7 +76,7 @@ export async function getSpendingByCategory(
   });
 
   if (error) {
-    throw new Error(error.message);
+    throw toDashboardError(error);
   }
 
   const rows = (data ?? []) as CategorySpendingRow[];
@@ -103,7 +110,7 @@ export async function getMonthlyEvolution(
   const { data, error } = await getSupabase().rpc("monthly_evolution", params);
 
   if (error) {
-    throw new Error(error.message);
+    throw toDashboardError(error);
   }
 
   const rows = (data ?? []) as MonthlyEvolutionRow[];
@@ -120,7 +127,7 @@ export async function getPeriodSummary(from: string, to: string): Promise<Monthl
   });
 
   if (error) {
-    throw new Error(error.message);
+    throw toDashboardError(error);
   }
 
   const rows = (data ?? []) as Array<{
@@ -148,7 +155,7 @@ export async function getPeriodIncomeSummary(
   });
 
   if (error) {
-    throw new Error(error.message);
+    throw toDashboardError(error);
   }
 
   const row = (Array.isArray(data) ? data[0] : data) as

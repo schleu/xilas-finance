@@ -1,10 +1,8 @@
 import {
   Bookmark,
   CalendarClock,
-  KeyRound,
   Landmark,
   LayoutGrid,
-  MessageSquareText,
   Palette,
   Store,
   Tag,
@@ -14,40 +12,33 @@ import {
 import { useSearchParams } from "react-router-dom";
 import { ThemeToggle } from "@/app/ThemeToggle";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useAuth } from "@/features/auth/hooks/useAuth";
 import { BanksSection } from "@/features/banks/components/BanksSection";
 import { BillPresetsSection } from "@/features/bills/components/BillPresetsSection";
 import { CategoriesPage } from "@/features/categories/components/CategoriesPage";
-import { ChatQuickPromptsSection } from "@/features/chat/components/ChatQuickPromptsSection";
 import { HomeCardsVisibilityControl } from "@/features/dashboard/components/HomeCardsVisibilityControl";
 import { IncomeTypesManager } from "@/features/incomes/components/IncomeTypesSection";
-import { InvitesSection } from "@/features/invites/components/InvitesSection";
-import { isInviteAdminEmail } from "@/features/invites/schemas/inviteSchemas";
 import { GradientThemePicker } from "@/features/settings/components/GradientThemePicker";
 import { HomePeriodFiltersSection } from "@/features/settings/components/HomePeriodFiltersSection";
 import { StoresSection } from "@/features/stores/components/StoresSection";
 
 export type SettingsTab =
   | "aparencia"
-  | "convites"
   | "home-filtros"
   | "home-cards"
   | "categorias"
   | "lojas"
   | "bancos"
   | "modelos"
-  | "tipos-renda"
-  | "chat-perguntas";
+  | "tipos-renda";
 
 interface SettingsMenuItem {
   id: SettingsTab;
   label: string;
   icon: LucideIcon;
-  adminOnly?: boolean;
 }
 
 interface SettingsMenuGroup {
-  id: "sistema" | "home" | "despesas" | "renda" | "chat";
+  id: "sistema" | "home" | "despesas" | "renda";
   label: string;
   items: ReadonlyArray<SettingsMenuItem>;
 }
@@ -59,7 +50,6 @@ const SETTINGS_GROUPS: ReadonlyArray<SettingsMenuGroup> = [
     items: [
       { id: "aparencia", label: "Aparência", icon: Palette },
       { id: "bancos", label: "Bancos", icon: Landmark },
-      { id: "convites", label: "Convites", icon: KeyRound, adminOnly: true },
     ],
   },
   {
@@ -84,16 +74,10 @@ const SETTINGS_GROUPS: ReadonlyArray<SettingsMenuGroup> = [
     label: "Renda",
     items: [{ id: "tipos-renda", label: "Categorias", icon: Tags }],
   },
-  {
-    id: "chat",
-    label: "Chat",
-    items: [{ id: "chat-perguntas", label: "Perguntas rápidas", icon: MessageSquareText }],
-  },
 ];
 
 const VALID_TABS = new Set<SettingsTab>([
   "aparencia",
-  "convites",
   "home-filtros",
   "home-cards",
   "categorias",
@@ -101,22 +85,18 @@ const VALID_TABS = new Set<SettingsTab>([
   "bancos",
   "modelos",
   "tipos-renda",
-  "chat-perguntas",
 ]);
 
-function parseTab(value: string | null, isAdmin: boolean): SettingsTab {
+function parseTab(value: string | null): SettingsTab {
   if (value && VALID_TABS.has(value as SettingsTab)) {
-    if (value === "convites" && !isAdmin) return "aparencia";
     return value as SettingsTab;
   }
   return "aparencia";
 }
 
 export function SettingsPage() {
-  const { session } = useAuth();
-  const isAdmin = isInviteAdminEmail(session?.user?.email);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = parseTab(searchParams.get("aba"), isAdmin);
+  const activeTab = parseTab(searchParams.get("aba"));
 
   const selectTab = (tab: SettingsTab) => {
     setSearchParams({ aba: tab }, { replace: true });
@@ -127,7 +107,7 @@ export function SettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold">Configurações</h1>
         <p className="text-sm text-muted-foreground">
-          Personalize o sistema, a Home, despesas, rendas e o chat em um só lugar.
+          Personalize o sistema, a Home, despesas e rendas em um só lugar.
         </p>
       </div>
 
@@ -143,9 +123,7 @@ export function SettingsPage() {
                   {group.label}
                 </p>
                 <div className="flex flex-row gap-1 overflow-x-auto md:flex-col">
-                  {group.items
-                    .filter((tab) => !tab.adminOnly || isAdmin)
-                    .map((tab) => {
+                  {group.items.map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeTab === tab.id;
                     return (
@@ -178,7 +156,8 @@ export function SettingsPage() {
               <CardHeader>
                 <CardTitle>Aparência</CardTitle>
                 <CardDescription>
-                  Escolha entre o tema claro, escuro, deserto, gradientes ou seguir a preferência do seu sistema.
+                  Escolha entre o tema claro, escuro, deserto, gradientes ou seguir a preferência do
+                  seu sistema.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -197,7 +176,6 @@ export function SettingsPage() {
               </CardContent>
             </Card>
           )}
-          {activeTab === "convites" && isAdmin && <InvitesSection />}
           {activeTab === "home-filtros" && <HomePeriodFiltersSection />}
           {activeTab === "home-cards" && (
             <Card>
@@ -218,7 +196,6 @@ export function SettingsPage() {
           {activeTab === "bancos" && <BanksSection />}
           {activeTab === "modelos" && <BillPresetsSection />}
           {activeTab === "tipos-renda" && <IncomeTypesManager />}
-          {activeTab === "chat-perguntas" && <ChatQuickPromptsSection />}
         </div>
       </div>
     </section>

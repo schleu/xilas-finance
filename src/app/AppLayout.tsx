@@ -4,7 +4,6 @@ import {
   Home,
   LogOut,
   Menu,
-  MessageSquare,
   Moon,
   Receipt,
   Settings,
@@ -57,7 +56,6 @@ const navLinks: ReadonlyArray<{ path: string; label: string; icon: LucideIcon }>
   { path: "/", label: "Início", icon: Home },
   { path: "/despesas", label: "Despesas", icon: Receipt },
   { path: "/rendas", label: "Rendas", icon: Wallet },
-  { path: "/chat", label: "Chat", icon: MessageSquare },
   { path: "/configuracoes", label: "Configurações", icon: Settings },
 ];
 

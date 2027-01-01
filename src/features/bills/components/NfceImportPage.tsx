@@ -27,6 +27,8 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { replaceBillItems } from "@/features/bills/api/billItemsApi";
+import { parseNfeUrl } from "@/features/bills/api/nfeApi";
+import { getFriendlyErrorMessage } from "@/lib/apiError";
 import { QrCodeScannerModal } from "@/features/bills/components/QrCodeScannerModal";
 import { useCreateBill } from "@/features/bills/hooks/useBills";
 import { normalizeBillText } from "@/features/bills/lib/duplicateBill";
@@ -114,26 +116,7 @@ export function NfceImportPage() {
     setSaveError(null);
     setIsImporting(true);
     try {
-      const response = await fetch("/api/nfe/parse", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-        },
-        body: JSON.stringify({ url: trimmed }),
-      });
-
-      const data = (await response.json()) as {
-        error?: string;
-        marketName?: string | null;
-        issuedDate?: string | null;
-        totalCents?: number | null;
-        items?: BillItemInput[];
-      };
-
-      if (!response.ok) {
-        throw new Error(data.error ?? "Não foi possível importar os dados da NFC-e.");
-      }
+      const data = await parseNfeUrl(trimmed, session?.access_token);
 
       if (data.marketName) {
         const matchedStore = stores.find(
@@ -153,17 +136,15 @@ export function NfceImportPage() {
         setPurchaseDate(data.issuedDate);
       }
 
-      const nextItems: NfceDraftItem[] = Array.isArray(data.items)
-        ? data.items.map((item, idx) => ({
-            localId: `nfce-item-${Date.now()}-${idx}`,
-            description: item.description,
-            item_category: item.item_category,
-            quantity: item.quantity,
-            unit: item.unit,
-            unit_price_cents: item.unit_price_cents,
-            total_cents: item.total_cents,
-          }))
-        : [];
+      const nextItems: NfceDraftItem[] = data.items.map((item, idx) => ({
+        localId: `nfce-item-${Date.now()}-${idx}`,
+        description: item.description,
+        item_category: item.item_category,
+        quantity: item.quantity,
+        unit: item.unit,
+        unit_price_cents: item.unit_price_cents,
+        total_cents: item.total_cents,
+      }));
       setItems(nextItems);
 
       const computedTotal =
@@ -174,7 +155,7 @@ export function NfceImportPage() {
       }
     } catch (error) {
       setImportError(
-        error instanceof Error ? error.message : "Não foi possível importar a NFC-e.",
+        getFriendlyErrorMessage(error, "Não foi possível importar a NFC-e."),
       );
     } finally {
       setIsImporting(false);

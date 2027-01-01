@@ -4,20 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/app/ThemeProvider";
-import * as useAuthModule from "@/features/auth/hooks/useAuth";
 import * as banksApi from "@/features/banks/api/banksApi";
 import * as billPresetsApi from "@/features/bills/api/billPresetsApi";
 import * as categoriesApi from "@/features/categories/api/categoriesApi";
-import * as chatQuickPromptsApi from "@/features/chat/api/chatQuickPromptsApi";
 import * as incomesApi from "@/features/incomes/api/incomesApi";
-import * as invitesApi from "@/features/invites/api/invitesApi";
 import * as homePeriodFiltersApi from "@/features/settings/api/homePeriodFiltersApi";
 import * as storesApi from "@/features/stores/api/storesApi";
 import { SettingsPage } from "./SettingsPage";
-
-vi.mock("@/features/auth/hooks/useAuth", () => ({
-  useAuth: vi.fn(),
-}));
 
 vi.mock("@/features/bills/api/billPresetsApi", () => ({
   listBillPresets: vi.fn(),
@@ -53,7 +46,8 @@ vi.mock("@/features/incomes/api/incomesApi", () => ({
   reorderIncomeTypes: vi.fn(),
 }));
 vi.mock("@/features/settings/api/homePeriodFiltersApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/settings/api/homePeriodFiltersApi")>();
+  const actual =
+    await importOriginal<typeof import("@/features/settings/api/homePeriodFiltersApi")>();
   return {
     ...actual,
     listHomePeriodFilters: vi.fn(),
@@ -62,38 +56,12 @@ vi.mock("@/features/settings/api/homePeriodFiltersApi", async (importOriginal) =
     deleteHomePeriodFilter: vi.fn(),
   };
 });
-vi.mock("@/features/chat/api/chatQuickPromptsApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/chat/api/chatQuickPromptsApi")>();
-  return {
-    ...actual,
-    listChatQuickPrompts: vi.fn(),
-    createChatQuickPrompt: vi.fn(),
-    updateChatQuickPrompt: vi.fn(),
-    deleteChatQuickPrompt: vi.fn(),
-    reorderChatQuickPrompts: vi.fn(),
-  };
-});
-vi.mock("@/features/invites/api/invitesApi", () => ({
-  listInviteCodes: vi.fn(),
-  createInviteCode: vi.fn(),
-  revokeInviteCode: vi.fn(),
-}));
 
-describe("SettingsPage (003, 013, 025 & 026)", () => {
+describe("SettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     document.documentElement.classList.remove("dark");
-
-    vi.mocked(useAuthModule.useAuth).mockReturnValue({
-      session: { user: { id: "u1", email: "convidado@example.com" } },
-      isLoading: false,
-      needsPasswordSetup: false,
-      signIn: vi.fn(),
-      signOut: vi.fn(),
-      requestPasswordReset: vi.fn(),
-      completePasswordSetup: vi.fn(),
-    } as unknown as ReturnType<typeof useAuthModule.useAuth>);
 
     vi.mocked(billPresetsApi.listBillPresets).mockResolvedValue([
       {
@@ -123,15 +91,6 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
         is_default: true,
         created_at: "2026-11-26T00:00:00Z",
       },
-      {
-        id: "s2",
-        user_id: "u1",
-        name: "Assaí",
-        store_type: "physical",
-        store_subtype: "supermarket",
-        is_default: true,
-        created_at: "2026-11-26T00:00:00Z",
-      },
     ]);
     vi.mocked(banksApi.listBanks).mockResolvedValue([
       {
@@ -149,20 +108,47 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
       },
     ]);
     vi.mocked(incomesApi.listIncomeTypes).mockResolvedValue([
-      { id: "it1", user_id: "u1", name: "Salário", is_default: true, sort_order: 0, created_at: "2026-11-26T00:00:00Z" },
+      {
+        id: "it1",
+        user_id: "u1",
+        name: "Salário",
+        is_default: true,
+        sort_order: 0,
+        created_at: "2026-11-26T00:00:00Z",
+      },
     ]);
     vi.mocked(homePeriodFiltersApi.listHomePeriodFilters).mockResolvedValue([
-      { id: "hf1", user_id: "u1", label: "Mês atual", months_count: 1, is_default: true, sort_order: 0, created_at: "2026-11-26T00:00:00Z" },
-      { id: "hf2", user_id: "u1", label: "6 meses", months_count: 6, is_default: false, sort_order: 1, created_at: "2026-11-26T00:00:00Z" },
-      { id: "hf3", user_id: "u1", label: "1 ano (12 meses)", months_count: 12, is_default: false, sort_order: 2, created_at: "2026-11-26T00:00:00Z" },
+      {
+        id: "hf1",
+        user_id: "u1",
+        label: "Mês atual",
+        months_count: 1,
+        is_default: true,
+        sort_order: 0,
+        created_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "hf2",
+        user_id: "u1",
+        label: "6 meses",
+        months_count: 6,
+        is_default: false,
+        sort_order: 1,
+        created_at: "2026-11-26T00:00:00Z",
+      },
+      {
+        id: "hf3",
+        user_id: "u1",
+        label: "1 ano (12 meses)",
+        months_count: 12,
+        is_default: false,
+        sort_order: 2,
+        created_at: "2026-11-26T00:00:00Z",
+      },
     ]);
-    vi.mocked(chatQuickPromptsApi.listChatQuickPrompts).mockResolvedValue([
-      { id: "qp1", user_id: "u1", prompt: "Quanto gastei este mês?", sort_order: 0, created_at: "2026-11-26T00:00:00Z" },
-    ]);
-    vi.mocked(invitesApi.listInviteCodes).mockResolvedValue([]);
   });
 
-  it("exibe menu agrupado com Aparência pré-selecionada, oculta Convites para não-admin e alterna abas", async () => {
+  it("exibe menu agrupado sem Convites nem Chat, com Aparência pré-selecionada e alterna abas", async () => {
     const user = userEvent.setup();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -176,22 +162,23 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
       </QueryClientProvider>,
     );
 
-    // Primeira opção de Sistema (Aparência) vem pré-selecionada
-    expect(screen.getByRole("button", { name: /^aparência$/i })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: /^aparência$/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     const darkBtn = await screen.findByRole("button", { name: "Tema Escuro" });
     await user.click(darkBtn);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
-    // Convites não aparece para usuário comum / convidado
     expect(screen.queryByRole("button", { name: /^convites$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /perguntas rápidas/i })).not.toBeInTheDocument();
 
-    // Grupos Configurações Gerais, Home, Despesas, Renda e Chat presentes (Spec 028)
     const nav = screen.getByRole("navigation", { name: /submenu de configurações/i });
     expect(within(nav).getByText("Configurações Gerais")).toBeInTheDocument();
     expect(within(nav).getByText("Home")).toBeInTheDocument();
     expect(within(nav).getByText("Despesas")).toBeInTheDocument();
     expect(within(nav).getByText("Renda")).toBeInTheDocument();
-    expect(within(nav).getByText("Chat")).toBeInTheDocument();
+    expect(within(nav).queryByText("Chat")).not.toBeInTheDocument();
 
     const categoriasButtons = screen.getAllByRole("button", { name: /^categorias$/i });
     expect(categoriasButtons).toHaveLength(2);
@@ -211,46 +198,12 @@ describe("SettingsPage (003, 013, 025 & 026)", () => {
     await user.click(screen.getByRole("button", { name: /filtros de tempo/i }));
     expect(await screen.findByText("1 ano (12 meses)")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /perguntas rápidas/i }));
-    expect(await screen.findByText("Quanto gastei este mês?")).toBeInTheDocument();
-
-    // Renda -> Categorias (sem trava de Padrão, editável)
     await user.click(categoriasButtons[1]!);
     expect(await screen.findByText("Salário")).toBeInTheDocument();
     expect(screen.queryByText("Padrão")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /editar categoria salário/i })).toBeInTheDocument();
 
-    // Despesas -> Modelos
     await user.click(screen.getByRole("button", { name: /^modelos$/i }));
     expect(await screen.findByText("Água · Cagece")).toBeInTheDocument();
-  });
-
-  it("exibe seção Convites exclusivamente para o admin daniloschleu@gmail.com (Spec 026 / US-2)", async () => {
-    vi.mocked(useAuthModule.useAuth).mockReturnValue({
-      session: { user: { id: "admin-1", email: "daniloschleu@gmail.com" } },
-      isLoading: false,
-      needsPasswordSetup: false,
-      signIn: vi.fn(),
-      signOut: vi.fn(),
-      requestPasswordReset: vi.fn(),
-      completePasswordSetup: vi.fn(),
-    } as unknown as ReturnType<typeof useAuthModule.useAuth>);
-
-    const user = userEvent.setup();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <MemoryRouter initialEntries={["/configuracoes"]}>
-            <SettingsPage />
-          </MemoryRouter>
-        </ThemeProvider>
-      </QueryClientProvider>,
-    );
-
-    const invitesBtn = screen.getByRole("button", { name: /^convites$/i });
-    await user.click(invitesBtn);
-    expect(await screen.findByRole("button", { name: /gerar convite/i })).toBeInTheDocument();
   });
 });

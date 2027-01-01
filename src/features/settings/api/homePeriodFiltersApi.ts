@@ -1,8 +1,8 @@
-import type { PostgrestError } from "@supabase/supabase-js";
 import {
   homePeriodFilterSchema,
   type HomePeriodFilterInput,
 } from "@/features/settings/schemas/homePeriodFilterSchema";
+import { mapPostgrestError } from "@/lib/apiError";
 import { getSupabase } from "@/lib/supabase";
 
 export interface HomePeriodFilter {
@@ -23,11 +23,11 @@ export const DEFAULT_HOME_PERIOD_FILTERS: ReadonlyArray<
   { id: "default-12", label: "1 ano (12 meses)", months_count: 12, is_default: false, sort_order: 2 },
 ];
 
-function toPortugueseError(error: PostgrestError): Error {
-  if (error.code === "23505") {
-    return new Error("Já existe um filtro de tempo com esta quantidade de meses.");
-  }
-  return new Error("Não foi possível salvar o filtro de tempo. Tente novamente.");
+function toPortugueseError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível salvar o filtro de tempo. Tente novamente.",
+    unique: "Já existe um filtro de tempo com esta quantidade de meses.",
+  });
 }
 
 export async function listHomePeriodFilters(): Promise<HomePeriodFilter[]> {

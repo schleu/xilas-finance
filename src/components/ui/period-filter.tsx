@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { DEFAULT_HOME_PERIOD_FILTERS } from "@/features/settings/api/homePeriodFiltersApi";
+import { formatMonthsTooltip } from "./period-filter-utils";
 
 export type PeriodFilterValue =
   | { type: "preset"; monthsCount: number }
@@ -21,10 +22,6 @@ export interface PeriodFilterProps {
   onChange: (next: PeriodFilterValue) => void;
   options?: ReadonlyArray<PeriodFilterOption>;
   ariaLabel?: string;
-}
-
-export function formatMonthsTooltip(monthsCount: number): string {
-  return monthsCount === 1 ? "(1 mês)" : `(${monthsCount} meses)`;
 }
 
 export function PeriodFilter({

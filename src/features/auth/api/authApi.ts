@@ -9,24 +9,10 @@ function toPortugueseAuthError(error: AuthError): Error {
   if (message.includes("email not confirmed")) {
     return new Error("Confirme seu e-mail antes de entrar.");
   }
-  if (message.includes("new password should be different")) {
-    return new Error("A nova senha precisa ser diferente da senha atual.");
-  }
   if (error.status === 429) {
     return new Error("Muitas tentativas seguidas. Aguarde um instante e tente novamente.");
   }
   return new Error("Não foi possível concluir a autenticação. Tente novamente.");
-}
-
-/**
- * Identifica links de convite ou recuperação de senha na URL para direcionar
- * o usuário à tela de definição de senha antes de liberar o app.
- */
-export function hasPasswordSetupParams(locationLike: { hash: string; search: string }): boolean {
-  const hashParams = new URLSearchParams(locationLike.hash.replace(/^#/, ""));
-  const searchParams = new URLSearchParams(locationLike.search);
-  const type = hashParams.get("type") ?? searchParams.get("type");
-  return type === "invite" || type === "recovery";
 }
 
 export async function getSession(): Promise<Session | null> {
@@ -49,11 +35,6 @@ export async function signInWithPassword(email: string, password: string): Promi
 
 export async function resetPasswordForEmail(email: string, redirectTo: string): Promise<void> {
   const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo });
-  if (error) throw toPortugueseAuthError(error);
-}
-
-export async function updatePassword(password: string): Promise<void> {
-  const { error } = await getSupabase().auth.updateUser({ password });
   if (error) throw toPortugueseAuthError(error);
 }
 

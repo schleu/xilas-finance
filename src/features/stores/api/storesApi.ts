@@ -1,10 +1,10 @@
-import type { PostgrestError } from "@supabase/supabase-js";
 import {
   storeSchema,
   type StoreInput,
   type StoreSubtype,
   type StoreType,
 } from "@/features/stores/schemas/storeSchema";
+import { mapPostgrestError } from "@/lib/apiError";
 import { getSupabase } from "@/lib/supabase";
 
 export type Store = {
@@ -17,11 +17,11 @@ export type Store = {
   created_at: string;
 };
 
-function toPortugueseStoreError(error: PostgrestError): Error {
-  if (error.code === "23505") {
-    return new Error("Já existe uma loja com este nome.");
-  }
-  return new Error("Não foi possível concluir a operação na loja. Tente novamente.");
+function toPortugueseStoreError(error: { code: string }): Error {
+  return mapPostgrestError(error, {
+    fallback: "Não foi possível concluir a operação na loja. Tente novamente.",
+    unique: "Já existe uma loja com este nome.",
+  });
 }
 
 export async function listStores(): Promise<Store[]> {

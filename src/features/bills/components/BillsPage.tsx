@@ -42,6 +42,7 @@ import {
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useBanks } from "@/features/banks/hooks/useBanks";
 import { replaceBillItems } from "@/features/bills/api/billItemsApi";
+import { parseNfeUrl } from "@/features/bills/api/nfeApi";
 import {
   listBills,
   type BillStatusFilter,
@@ -53,9 +54,8 @@ import {
   type BillFormSubmitMeta,
 } from "@/features/bills/components/BillForm";
 import { QrCodeScannerModal } from "@/features/bills/components/QrCodeScannerModal";
-import type { DraftSubItem } from "@/features/bills/components/SupermarketItemsSection";
+import type { DraftSubItem } from "@/features/bills/lib/supermarketItems";
 import { findDuplicateBill, normalizeBillText } from "@/features/bills/lib/duplicateBill";
-import type { BillItemInput } from "@/features/bills/schemas/billItemSchema";
 import { useBillPresets } from "@/features/bills/hooks/useBillPresets";
 import {
   useBills,
@@ -79,7 +79,7 @@ import { DEFAULT_HOME_PERIOD_FILTERS } from "@/features/settings/api/homePeriodF
 import { useHomePeriodFilters } from "@/features/settings/hooks/useHomePeriodFilters";
 import { useStores } from "@/features/stores/hooks/useStores";
 import { formatDateBR, groupItemsByMonth, shiftMonth } from "@/lib/dates";
-import { formatBRL } from "@/lib/money";
+import { centsToBRInput, formatBRL } from "@/lib/money";
 import { useTableSort } from "@/lib/tableSort";
 import { useIsMobileDevice } from "@/lib/useIsMobileDevice";
 
@@ -239,42 +239,21 @@ export function BillsPage() {
     );
 
     try {
-      const response = await fetch("/api/nfe/parse", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-        },
-        body: JSON.stringify({ url }),
-      });
-
-      const data = (await response.json()) as {
-        error?: string;
-        marketName?: string | null;
-        issuedDate?: string | null;
-        totalCents?: number | null;
-        items?: BillItemInput[];
-      };
-
-      if (!response.ok) {
-        throw new Error(data.error ?? "Não foi possível ler os dados da NF-e.");
-      }
+      const data = await parseNfeUrl(url, session?.access_token);
 
       const matchedStore = data.marketName
         ? stores.find((s) => normalizeBillText(s.name) === normalizeBillText(data.marketName!))
         : undefined;
 
-      const draftItems: DraftSubItem[] = Array.isArray(data.items)
-        ? data.items.map((item, idx) => ({
-            localId: `qr-sub-${Date.now()}-${idx}`,
-            description: item.description,
-            item_category: item.item_category,
-            quantityText: String(item.quantity).replace(".", ","),
-            unit: item.unit,
-            unitPriceText: `${Math.trunc(item.unit_price_cents / 100)},${String(Math.abs(item.unit_price_cents % 100)).padStart(2, "0")}`,
-            totalText: `${Math.trunc(item.total_cents / 100)},${String(Math.abs(item.total_cents % 100)).padStart(2, "0")}`,
-          }))
-        : [];
+      const draftItems: DraftSubItem[] = data.items.map((item, idx) => ({
+        localId: `qr-sub-${Date.now()}-${idx}`,
+        description: item.description,
+        item_category: item.item_category,
+        quantityText: String(item.quantity).replace(".", ","),
+        unit: item.unit,
+        unitPriceText: centsToBRInput(item.unit_price_cents),
+        totalText: centsToBRInput(item.total_cents),
+      }));
 
       setQrDraft({
         description: data.marketName ? `Compra ${data.marketName}` : "Compra supermercado",

@@ -12,7 +12,6 @@ import * as billsApi from "@/features/bills/api/billsApi";
 import type { BillWithCategory } from "@/features/bills/api/billsApi";
 import { currentMonthFortaleza } from "@/features/bills/schemas/billSchema";
 import * as categoriesApi from "@/features/categories/api/categoriesApi";
-import * as chatApi from "@/features/chat/api/chatApi";
 import * as dashboardApi from "@/features/dashboard/api/dashboardApi";
 
 vi.mock("@/features/auth/api/authApi", () => ({
@@ -20,12 +19,7 @@ vi.mock("@/features/auth/api/authApi", () => ({
   onAuthStateChange: vi.fn(),
   signInWithPassword: vi.fn(),
   resetPasswordForEmail: vi.fn(),
-  updatePassword: vi.fn(),
   signOut: vi.fn(),
-  hasPasswordSetupParams: vi.fn((loc: { hash: string; search: string }) => {
-    const hashParams = new URLSearchParams(loc.hash.replace(/^#/, ""));
-    return hashParams.get("type") === "invite";
-  }),
 }));
 
 vi.mock("@/features/bills/api/billPresetsApi", () => ({
@@ -64,35 +58,14 @@ vi.mock("@/features/dashboard/api/dashboardApi", () => ({
   getMonthlySummary: vi.fn(),
   getSpendingByCategory: vi.fn(),
   getMonthlyEvolution: vi.fn(),
-}));
-
-vi.mock("@/features/chat/api/chatApi", () => ({
-  fetchChatModels: vi.fn().mockResolvedValue([]),
-  sendChatMessage: vi.fn(),
-}));
-
-vi.mock("@/features/chat/api/chatHistoryApi", () => ({
-  getTodayConversation: vi.fn().mockResolvedValue(null),
-  listConversations: vi.fn().mockResolvedValue([]),
-  listConversationMessages: vi.fn().mockResolvedValue([]),
-  createConversation: vi.fn().mockResolvedValue({
-    id: "conv-e2e",
-    user_id: "user-e2e",
-    title: "E2E",
-    conversation_date: "2026-11-27",
-    model_id: null,
-    created_at: "2026-11-27T00:00:00Z",
-    updated_at: "2026-11-27T00:00:00Z",
-  }),
-  appendChatMessages: vi.fn().mockResolvedValue(undefined),
-  deleteConversation: vi.fn().mockResolvedValue(undefined),
+  getPeriodSummary: vi.fn(),
+  getPeriodIncomeSummary: vi.fn().mockResolvedValue({ month: "2026-11-01", total_income_cents: 0 }),
 }));
 
 const mockedAuthApi = vi.mocked(authApi);
 const mockedCategoriesApi = vi.mocked(categoriesApi);
 const mockedBillsApi = vi.mocked(billsApi);
 const mockedDashboardApi = vi.mocked(dashboardApi);
-const mockedChatApi = vi.mocked(chatApi);
 
 const CAT_FIXA_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -104,7 +77,7 @@ function makeSession(): Session {
     token_type: "bearer",
     user: {
       id: "user-e2e",
-      email: "convidado@xilas.app",
+      email: "usuario@xilas.app",
       app_metadata: {},
       user_metadata: {},
       aud: "authenticated",
@@ -113,20 +86,18 @@ function makeSession(): Session {
   };
 }
 
-describe("Fluxos principais E2E (T-25)", () => {
+describe("Fluxos principais E2E", () => {
   let store: BillWithCategory[];
 
   beforeEach(() => {
     vi.clearAllMocks();
     store = [];
-    window.location.hash = "";
     window.history.replaceState(null, "", "/");
 
     const currentMonth = currentMonthFortaleza();
 
     mockedAuthApi.getSession.mockResolvedValue(makeSession());
     mockedAuthApi.onAuthStateChange.mockReturnValue(() => {});
-    mockedAuthApi.updatePassword.mockResolvedValue(undefined);
 
     mockedCategoriesApi.listCategories.mockResolvedValue([
       {
@@ -208,14 +179,12 @@ describe("Fluxos principais E2E (T-25)", () => {
   });
 
   afterEach(() => {
-    window.location.hash = "";
     window.history.replaceState(null, "", "/");
   });
 
-  it("percorre login por convite, criação de conta recorrente, pagamento na homepage e adição/listagem via chat", async () => {
+  it("percorre homepage vazia, criação de conta recorrente e pagamento em um clique na homepage", async () => {
     const user = userEvent.setup();
     const currentMonth = currentMonthFortaleza();
-    window.location.hash = "#access_token=tok&type=invite";
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -233,14 +202,11 @@ describe("Fluxos principais E2E (T-25)", () => {
       </QueryClientProvider>,
     );
 
-    // 1. Convite -> definir senha -> homepage vazia
-    expect(await screen.findByRole("heading", { name: /definir senha/i })).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/^nova senha$/i), "senha-forte-123");
-    await user.type(screen.getByLabelText(/confirmar nova senha/i), "senha-forte-123");
-    await user.click(screen.getByRole("button", { name: /salvar senha/i }));
-
+    // 1. Homepage vazia
     expect(await screen.findByRole("heading", { name: /^início$/i })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /registrar primeira despesa/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: /registrar primeira despesa/i }),
+    ).toBeInTheDocument();
 
     // 2. Ir para Despesas e cadastrar uma despesa recorrente
     await user.click(screen.getByRole("link", { name: /registrar primeira despesa/i }));
@@ -268,47 +234,9 @@ describe("Fluxos principais E2E (T-25)", () => {
       expect(screen.getByText(/nenhum vencimento pendente neste mês/i)).toBeInTheDocument();
     });
 
-    // 4. Ir ao Chat: listar contas e adicionar nova conta com confirmação
-    mockedChatApi.sendChatMessage
-      .mockResolvedValueOnce({
-        reply: "Você tem 1 conta paga neste mês: Aluguel (R$ 1.500,00).",
-      })
-      .mockResolvedValueOnce({
-        reply: "Confira o rascunho da conta Internet abaixo.",
-        proposedBill: {
-          description: "Internet fibra",
-          company: null,
-          category_id: CAT_FIXA_ID,
-          category_name: "Fixa",
-          amount_cents: 12000,
-          payment_type: "pix",
-          bank: null,
-          agency: null,
-          account_number: null,
-          due_date: `${currentMonth}-20`,
-          status: "pending",
-          paid_at: null,
-          recurring: false,
-        },
-      });
-
-    await user.click(screen.getByRole("link", { name: /^chat$/i }));
-    expect(await screen.findByRole("heading", { name: /^chat$/i })).toBeInTheDocument();
-
-    const input = screen.getByLabelText(/mensagem para o assistente/i);
-    await user.type(input, "quais contas tenho este mês?");
-    await user.click(screen.getByRole("button", { name: /enviar/i }));
-    expect(await screen.findByText(/aluguel \(r\$ 1\.500,00\)/i)).toBeInTheDocument();
-
-    await user.type(input, "internet fibra 120 no pix vence dia 20");
-    await user.click(screen.getByRole("button", { name: /enviar/i }));
-    expect(await screen.findByText(/confirmar cadastro de conta/i)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /confirmar e salvar/i }));
-    expect(await screen.findByText(/conta salva com sucesso/i)).toBeInTheDocument();
-
-    // 5. Verificar que a despesa criada via chat aparece imediatamente em Despesas
+    // 4. Confirmar que em Despesas o lançamento consta como Pago
     await user.click(screen.getByRole("link", { name: /^despesas$/i }));
-    expect(await screen.findByText("Internet fibra")).toBeInTheDocument();
+    expect(await screen.findByText("Aluguel")).toBeInTheDocument();
+    expect(screen.getByText("Pago")).toBeInTheDocument();
   }, 15000);
 });
